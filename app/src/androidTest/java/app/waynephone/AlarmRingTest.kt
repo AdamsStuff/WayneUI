@@ -55,7 +55,7 @@ class AlarmRingTest : WayneTest() {
         assertTrue(device.hasObject(By.text("Morning tablets")))
         assertTrue("screen on", device.isScreenOn)
         // No banner over the Stop page: the ringing notification is on the quiet channel.
-        assertTrue("quiet while Stop page shows: ${why()}", waitForChannel(AlarmHealth.QUIET_CHANNEL))
+        assertTrue("no banner while Stop page shows: ${why()}", waitForUrgent(false))
         device.findObject(By.text("Stop")).click()
         run { val ok = device.wait(Until.gone(By.text("Snooze 10 min")), 10_000); assertTrue("after Stop: ${why()}", ok) }
         assertNull(RingService.ringing.value)
@@ -64,11 +64,11 @@ class AlarmRingTest : WayneTest() {
         assertEquals(AlarmMath.next(tablets, ZonedDateTime.now()).toInstant().toEpochMilli(), am.nextAlarmClock?.triggerTime)
     }
 
-    /** The ringing notification's channel, once it is [channel], within a few seconds. */
-    private fun waitForChannel(channel: String): Boolean {
+    /** Whether the urgent alert (the one with the banner) is up, once it is [up], within a few seconds. */
+    private fun waitForUrgent(up: Boolean): Boolean {
         val nm = ctx.getSystemService(android.app.NotificationManager::class.java)
         repeat(20) {
-            if (nm.activeNotifications.any { it.notification.channelId == channel }) return true
+            if (nm.activeNotifications.any { it.notification.channelId == AlarmHealth.CHANNEL } == up) return true
             Thread.sleep(250)
         }
         return false
@@ -78,9 +78,9 @@ class AlarmRingTest : WayneTest() {
     fun leavingTheStopPageBringsBackTheUrgentAlert() {
         ringSoon()
         run { val ok = device.wait(Until.hasObject(By.text("Stop")), 20_000); assertTrue("Stop page: ${why()}", ok) }
-        assertTrue("quiet: ${why()}", waitForChannel(AlarmHealth.QUIET_CHANNEL))
+        assertTrue("no banner: ${why()}", waitForUrgent(false))
         device.pressHome()
-        assertTrue("urgent again after leaving: ${why()}", waitForChannel(AlarmHealth.CHANNEL))
+        assertTrue("urgent again after leaving: ${why()}", waitForUrgent(true))
         androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().runOnMainSync { RingService.stop(ctx) }
         assertNull(RingService.ringing.value)
     }

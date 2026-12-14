@@ -42,7 +42,10 @@ class RingService : Service() {
         private const val ACTION_START = "start"
         private const val ACTION_STOP = "stop"
         private const val ACTION_SNOOZE = "snooze"
+        /** The service's own notification: always quiet, so it never drops a banner over the Stop page. */
         private const val NOTIFICATION = 7
+        /** The urgent alert (full-screen Stop page, banner): only while the Stop page isn't on screen. */
+        private const val ALERT = 8
         const val SNOOZE_MS = 10 * 60_000L
         private const val RING_MS = 10 * 60_000L
         private const val REST_MS = 5 * 60_000L
@@ -72,15 +75,13 @@ class RingService : Service() {
         @Volatile private var screenUp = false
 
         /**
-         * The Stop page came up or went away. While it's up the ringing notification moves to a quiet
-         * channel so its banner doesn't cover the page; once it's gone the urgent one (full-screen
-         * alert, banner) comes back, so an alarm left ringing can't be missed.
+         * The Stop page came up or went away. While it's up the urgent alert is taken away, which also
+         * takes its banner off the page (One UI keeps the banner when it's only made quiet); once it's
+         * gone the urgent alert comes back, so an alarm left ringing can't be missed.
          */
-        fun screenShown(c: Context, shown: Boolean) {
+        fun screenShown(shown: Boolean) {
             screenUp = shown
-            val r = _ringing.value ?: return
-            val s = running ?: return
-            runCatching { c.getSystemService(NotificationManager::class.java).notify(NOTIFICATION, s.notification(r)) }
+            running?.alert()
         }
 
         private val timeFormat = DateTimeFormatter.ofPattern("h:mm a", Locale.US)
@@ -139,7 +140,7 @@ class RingService : Service() {
                 // startForegroundService must still be answered with startForeground.
                 AlarmHealth.ensureChannel(this)
                 val current = _ringing.value
-                val n = current?.let { notification(it) }
+                val n = current?.let { notification(it, urgent = false) }
                     ?: Notification.Builder(this, AlarmHealth.CHANNEL).setSmallIcon(android.R.drawable.ic_lock_idle_alarm).build()
                 startForeground(NOTIFICATION, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
                 if (current == null) finish()
@@ -152,7 +153,8 @@ class RingService : Service() {
         quiet()
         _ringing.value = r
         AlarmHealth.ensureChannel(this)
-        startForeground(NOTIFICATION, notification(r), ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
+        startForeground(NOTIFICATION, notification(r, urgent = false), ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
+        alert()
         wakeLock = getSystemService(PowerManager::class.java)
             .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "WayneUI:ring").apply { acquire(RING_MS + 60_000L) }
         sound()
@@ -179,8 +181,14 @@ class RingService : Service() {
         finish()
     }
 
-    private fun notification(r: Ringing): Notification {
-        val quiet = screenUp
+    /** Posts the urgent alert while something rings and the Stop page isn't showing; otherwise removes it. */
+    private fun alert() {
+        val nm = getSystemService(NotificationManager::class.java) ?: return
+        val r = _ringing.value
+        runCatching { if (r != null && !screenUp) nm.notify(ALERT, notification(r, urgent = true)) else nm.cancel(ALERT) }
+    }
+
+    private fun notification(r: Ringing, urgent: Boolean): Notification {
         val screen = PendingIntent.getActivity(
             this, 0, Intent(this, RingActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_USER_ACTION),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
@@ -188,14 +196,14 @@ class RingService : Service() {
         fun action(a: String, code: Int) = PendingIntent.getService(
             this, code, Intent(this, RingService::class.java).setAction(a), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
-        return Notification.Builder(this, if (quiet) AlarmHealth.QUIET_CHANNEL else AlarmHealth.CHANNEL)
+        return Notification.Builder(this, if (urgent) AlarmHealth.CHANNEL else AlarmHealth.QUIET_CHANNEL)
             .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
             .setContentTitle(r.title)
             .setContentText("Tap to open the Stop button")
             .setCategory(Notification.CATEGORY_ALARM)
             .setVisibility(Notification.VISIBILITY_PUBLIC)
             .setOngoing(true)
-            .apply { if (!quiet) setFullScreenIntent(screen, true) }
+            .apply { if (urgent) setFullScreenIntent(screen, true) }
             .setContentIntent(screen)
             .addAction(Notification.Action.Builder(null, "Stop", action(ACTION_STOP, 1)).build())
             .apply { if (r.canSnooze) addAction(Notification.Action.Builder(null, "Snooze 10 min", action(ACTION_SNOOZE, 2)).build()) }
@@ -283,6 +291,7 @@ class RingService : Service() {
     private fun finish() {
         quiet()
         _ringing.value = null
+        alert()
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
     }
@@ -291,6 +300,7 @@ class RingService : Service() {
         if (running === this) running = null
         quiet()
         _ringing.value = null
+        runCatching { getSystemService(NotificationManager::class.java).cancel(ALERT) }
         super.onDestroy()
     }
 }

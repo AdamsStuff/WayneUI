@@ -88,11 +88,11 @@ class RingActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
-        RingService.screenShown(this, true)
+        RingService.screenShown(true)
     }
 
     override fun onStop() {
-        RingService.screenShown(this, false)
+        RingService.screenShown(false)
         super.onStop()
     }
 }
