@@ -134,7 +134,11 @@ private fun Root(homePresses: Int) {
             override fun onChange(selfChange: Boolean) { callLogChanges++ }
         }
         runCatching { context.contentResolver.registerContentObserver(android.provider.CallLog.Calls.CONTENT_URI, true, observer) }
-        onDispose { context.contentResolver.unregisterContentObserver(observer) }
+        Calls.watchService(context, on = true)
+        onDispose {
+            context.contentResolver.unregisterContentObserver(observer)
+            Calls.watchService(context, on = false)
+        }
     }
     var loggedMissed by remember { mutableStateOf(emptyList<app.waynephone.data.Unread>()) }
     val markMissedSeen = {
@@ -147,8 +151,9 @@ private fun Root(homePresses: Int) {
     val allUnread = remember(notified, loggedMissed) { Calls.mergeMissed(notified, loggedMissed) }
     // The phone app is about to mark every missed call as read in the call log (it does on any call,
     // and when its list opens): hold on to the callers other than [u] that only came from there.
-    val holdOtherCallers = { u: Unread ->
-        Prefs.setMissedSeenFrom(context, u)
+    // Null: nobody has been dealt with, hold them all.
+    val holdOtherCallers = { u: Unread? ->
+        u?.let { Prefs.setMissedSeenFrom(context, it) }
         loggedMissed = Calls.unseen(loggedMissed, Prefs.missedSeenFrom(context))
         Calls.unseen(allUnread.filter { it.key.startsWith("calllog|") }, Prefs.missedSeenFrom(context)).forEach { UnreadStore.keep(context, it) }
     }
@@ -287,8 +292,11 @@ private fun Root(homePresses: Int) {
     // A missed call's Call button (home and See all): "Call …?" first, then ring.
     val onCallBack: (Unread) -> Unit = { u -> screen = Screen.ConfirmCall(u.from, u.number.orEmpty(), back = screen, missed = u) }
     fun ring(s: Screen.ConfirmCall) {
-        s.missed?.let(holdOtherCallers)
-        if (s.missed != null) app.waynephone.ui.placeCallBack(context, s.missed) else Calls.call(context, s.number)
+        if (s.missed == null) return Calls.call(context, s.number)
+        // No signal: the phone app says so, and the caller stays on home to try again.
+        val goesOut = Calls.canGoOut(context, s.missed)
+        holdOtherCallers(s.missed.takeIf { goesOut })
+        app.waynephone.ui.placeCallBack(context, s.missed, done = goesOut)
     }
 
     // Hi-fi's home is light grey, so the status and nav bar icons go dark there.

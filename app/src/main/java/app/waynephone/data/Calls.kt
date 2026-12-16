@@ -11,6 +11,9 @@ import android.net.Uri
 import android.provider.CallLog
 import android.provider.ContactsContract
 import android.telephony.PhoneNumberUtils
+import android.telephony.ServiceState
+import android.telephony.TelephonyCallback
+import android.telephony.TelephonyManager
 import android.provider.ContactsContract.CommonDataKinds.Phone as P
 import app.waynephone.AppLauncher
 import app.waynephone.TimeText
@@ -166,6 +169,31 @@ object Calls {
         val uri = Uri.parse("tel:" + Uri.encode(number))
         if (canCall(c) && AppLauncher.start(c, Intent(Intent.ACTION_CALL, uri))) return
         AppLauncher.start(c, Intent(Intent.ACTION_DIAL, uri))
+    }
+
+    /** Whether the phone is on its network, as last reported to [watchService]. Not in airplane mode; the signal bars can be out of date. */
+    @Volatile private var inService = true
+
+    private object ServiceWatch : TelephonyCallback(), TelephonyCallback.ServiceStateListener {
+        override fun onServiceStateChanged(s: ServiceState) { inService = s.state == ServiceState.STATE_IN_SERVICE }
+    }
+
+    /** Keeps [inService] up to date (needs no permission). Android reports the current state straight away. */
+    fun watchService(c: Context, on: Boolean) {
+        val phone = c.getSystemService(TelephonyManager::class.java) ?: return
+        runCatching {
+            if (on) phone.registerTelephonyCallback(c.mainExecutor, ServiceWatch) else phone.unregisterTelephonyCallback(ServiceWatch)
+        }
+    }
+
+    /**
+     * Whether calling [u] back can get through right now. If not, the caller stays on home.
+     */
+    fun canGoOut(c: Context, u: Unread): Boolean {
+        if (whatsAppCall(c, u.number.orEmpty()) != null) return true
+        // WhatsApp and the like ring back over the internet.
+        if (!app.waynephone.Defaults.isDialer(c, u.pkg)) return c.getSystemService(ConnectivityManager::class.java)?.activeNetwork != null
+        return inService
     }
 
     const val WHATSAPP = "com.whatsapp"
