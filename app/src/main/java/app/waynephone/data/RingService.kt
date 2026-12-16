@@ -213,7 +213,19 @@ class RingService : Service() {
     private fun alert() {
         val nm = getSystemService(NotificationManager::class.java) ?: return
         val r = _ringing.value
-        runCatching { if (r != null && !screenUp) nm.notify(ALERT, notification(r, urgent = true)) else nm.cancel(ALERT) }
+        handler.removeCallbacks(clearAlert)
+        if (r != null && !screenUp) {
+            runCatching { nm.notify(ALERT, notification(r, urgent = true)) }
+        } else {
+            runCatching { nm.cancel(ALERT) }
+            // Android drops a cancel that overtakes the alert it's still posting, which would leave
+            // the banner over the Stop page: ask again.
+            for (ms in longArrayOf(300, 1_000, 3_000)) handler.postDelayed(clearAlert, ms)
+        }
+    }
+
+    private val clearAlert = Runnable {
+        if (_ringing.value == null || screenUp) runCatching { getSystemService(NotificationManager::class.java).cancel(ALERT) }
     }
 
     private fun notification(r: Ringing, urgent: Boolean): Notification {
