@@ -213,20 +213,7 @@ class RingService : Service() {
     private fun alert() {
         val nm = getSystemService(NotificationManager::class.java) ?: return
         val r = _ringing.value
-        handler.removeCallbacks(clearAlert)
-        android.util.Log.i("WayneRing", "alert: ringing=${r != null} pages=$screens")
-        if (r != null && !screenUp) {
-            runCatching { nm.notify(ALERT, notification(r, urgent = true)) }
-        } else {
-            runCatching { nm.cancel(ALERT) }
-            // Android drops a cancel that overtakes the alert it's still posting, which would leave
-            // the banner over the Stop page: ask again.
-            for (ms in longArrayOf(300, 1_000, 3_000)) handler.postDelayed(clearAlert, ms)
-        }
-    }
-
-    private val clearAlert = Runnable {
-        if (_ringing.value == null || screenUp) runCatching { getSystemService(NotificationManager::class.java).cancel(ALERT) }
+        runCatching { if (r != null && !screenUp) nm.notify(ALERT, notification(r, urgent = true)) else nm.cancel(ALERT) }
     }
 
     private fun notification(r: Ringing, urgent: Boolean): Notification {
@@ -244,6 +231,9 @@ class RingService : Service() {
             .setCategory(Notification.CATEGORY_ALARM)
             .setVisibility(Notification.VISIBILITY_PUBLIC)
             .setOngoing(true)
+            // A group each: otherwise Android bundles the two under an urgent entry of its own,
+            // which stays up when the alert is taken away.
+            .setGroup(if (urgent) "ring-alert" else "ring")
             .apply { if (urgent) setFullScreenIntent(screen, true) }
             .setContentIntent(screen)
             .addAction(Notification.Action.Builder(null, "Stop", action(ACTION_STOP, 1)).build())
