@@ -99,6 +99,19 @@ object AlarmMath {
     }
 
     /**
+     * [next], but not a second time on a day [a] already rang, when flying west put its time ahead again.
+     * [rangAt] is when it last rang (0 = never), in [rangZone]. Over the date line the same date can be most of
+     * a day later, so from 12 hours on it rings. Only after a zone change: a corrected clock mustn't cost a ring.
+     */
+    fun nextOnce(a: WayneAlarm, now: ZonedDateTime, rangAt: Long, rangZone: ZoneId?): ZonedDateTime {
+        val t = next(a, now)
+        if (rangAt == 0L || rangZone == null || rangZone == now.zone) return t
+        val rang = Instant.ofEpochMilli(rangAt).atZone(rangZone)
+        val again = rang.toLocalDate() == t.toLocalDate() && t.toInstant().toEpochMilli() - rangAt < 12 * 60 * 60_000L
+        return if (again) next(a, t) else t
+    }
+
+    /**
      * The next alarm to ring as a calendar entry for "Coming up" on home ("Alarm: Morning tablets"),
      * or null when none is on. [dueAt] is when a slot's ring is set for with Android, or 0. Its id is negative (-1 - slot), so a tap can tell it from a real event.
      */
@@ -165,7 +178,7 @@ object AlarmStore {
     }
 
     private fun android.content.SharedPreferences.Editor.forget(slot: Int) =
-        remove("snooze$slot").remove("round$slot").remove("next$slot").remove("ring$slot")
+        remove("snooze$slot").remove("round$slot").remove("next$slot").remove("ring$slot").remove("rang$slot")
 
     /** When this alarm's next regular ring was set for, or 0. In the past means it never rang (phone off). */
     fun nextDue(c: Context, slot: Int): Long = p(c).getLong("next$slot", 0L)
@@ -174,7 +187,12 @@ object AlarmStore {
     }
 
     /** The time zone [nextDue] was worked out in, or null. */
-    fun nextZone(c: Context, slot: Int): ZoneId? = runCatching { ZoneId.of(p(c).getString("zone$slot", null)) }.getOrNull()
+    fun nextZone(c: Context, slot: Int): ZoneId? = zone(c, "zone$slot")
+    private fun zone(c: Context, key: String): ZoneId? = runCatching { ZoneId.of(p(c).getString(key, null)) }.getOrNull()
+
+    /** The regular ring (not a snooze) that last went off, and the time zone it was set in; 0 if none. */
+    fun rangAt(c: Context, slot: Int): Long = p(c).getLong("rang$slot", 0L)
+    fun rangZone(c: Context, slot: Int): ZoneId? = zone(c, "rangZone$slot")
 
     /** When [slot] started ringing, if it hasn't been stopped, snoozed or rung out since; else 0. */
     fun ringStart(c: Context, slot: Int): Long = p(c).getLong("ring$slot", 0L)
@@ -186,6 +204,8 @@ object AlarmStore {
     /** [slot] is ringing now. Also puts the next day's ring with Android. */
     fun began(c: Context, slot: Int) {
         val e = p(c).edit().remove("next$slot").remove("snooze$slot")
+        val due = nextDue(c, slot)
+        if (due != 0L && due <= System.currentTimeMillis()) e.putLong("rang$slot", due).putString("rangZone$slot", nextZone(c, slot)?.id)
         if (slot == AlarmScheduler.TIMER) e.putLong("timerEnd", 0L).putLong("timerPaused", 0L)
         if (ringStart(c, slot) == 0L) e.putLong("ring$slot", System.currentTimeMillis())
         e.commit()
@@ -280,7 +300,7 @@ object AlarmScheduler {
                 !a.on -> null
                 // Flew east past today's time: ring when it was going to, a day after the last one, not skip it.
                 zone != null && AlarmMath.jumpedOver(a, was, zone, now) -> was
-                else -> AlarmMath.next(a, now).toInstant().toEpochMilli().also { AlarmStore.setNextDue(c, slot, it, now.zone) }
+                else -> AlarmMath.nextOnce(a, now, AlarmStore.rangAt(c, slot), AlarmStore.rangZone(c, slot)).toInstant().toEpochMilli().also { AlarmStore.setNextDue(c, slot, it, now.zone) }
             }
             if (next == null) AlarmStore.setNextDue(c, slot, 0L, now.zone)
             set(c, am, slot, listOfNotNull(AlarmStore.snoozeUntil(c, slot).takeIf { it > nowMs }, next).minOrNull())

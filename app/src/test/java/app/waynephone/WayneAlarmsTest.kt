@@ -64,6 +64,23 @@ class WayneAlarmsTest {
         assertEquals(due, AlarmMath.nextAsEvent(listOf(alarm(8, 0)), halfSix.withZoneSameInstant(ZoneId.of("Europe/London"))) { due }!!.begin)
     }
 
+    @Test fun flyingWestDoesntRingTwiceInADay() {
+        val rang = at(2026, 12, 7, 8, 0).toInstant().toEpochMilli()
+        fun next(zone: String, now: ZonedDateTime, rangAt: Long = rang, rangZone: ZoneId = ny) =
+            AlarmMath.nextOnce(alarm(8, 0), now.withZoneSameInstant(ZoneId.of(zone)), rangAt, rangZone).toLocalDateTime().toString()
+        // Rang at 8 in New York; it's 7 AM in Los Angeles, so 8 comes round again: not until tomorrow.
+        assertEquals("2026-12-08T08:00", next("America/Los_Angeles", at(2026, 12, 7, 10, 0)))
+        // Left before it rang: it rings at 8 there. And the day after, as always.
+        assertEquals("2026-12-07T08:00", next("America/Los_Angeles", at(2026, 12, 7, 7, 0), rangAt = 0L))
+        assertEquals("2026-12-08T08:00", next("America/Los_Angeles", at(2026, 12, 8, 10, 0)))
+        // Same zone, clock put back because it was wrong: still rings.
+        assertEquals("2026-12-07T08:00", next("America/New_York", at(2026, 12, 7, 7, 0)))
+        // Tokyo to Los Angeles: 8 AM on the same date is 17 hours after the last one, so it rings.
+        val tokyo = ZoneId.of("Asia/Tokyo")
+        val there = ZonedDateTime.of(2026, 12, 8, 8, 0, 0, 0, tokyo)
+        assertEquals("2026-12-08T08:00", next("America/Los_Angeles", there.plusHours(11), there.toInstant().toEpochMilli(), tokyo))
+    }
+
     @Test fun saveAndLoad() {
         val list = listOf(alarm(8, 0), alarm(18, 5, AlarmDays.WEEKDAYS, slot = 2).copy(name = "Evening tablets", on = false))
         assertEquals(list, AlarmMath.decode(AlarmMath.encode(list)))
