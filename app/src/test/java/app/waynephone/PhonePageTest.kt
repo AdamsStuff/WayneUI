@@ -59,6 +59,11 @@ class PhonePageTest {
         assertEquals(listOf("Alice", "bob", "Carl"), sorted.map { it.name })
     }
 
+    @Test fun aPersonSavedTwiceShowsOnce() {
+        val all = listOf(Contact("Linda", "1") to 2, Contact("linda ", "2") to 1, Contact("Bob", "3") to 2, Contact("Bob", "4") to 2)
+        assertEquals(listOf(Contact("linda ", "2"), Contact("Bob", "3")), Calls.onePerName(all))
+    }
+
     @Test fun whatsAppIdsMatchPhoneNumbers() {
         // WhatsApp's contact row holds "15551234567@s.whatsapp.net"; the favorite may be saved any way.
         assertEquals(Calls.lastDigits("15551234567"), Calls.lastDigits("+1 (555) 123-4567"))

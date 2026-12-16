@@ -15,6 +15,8 @@ import android.provider.Settings
 import app.waynephone.MainActivity
 import java.time.DayOfWeek
 import java.time.LocalTime
+import java.time.Instant
+import java.time.ZoneId
 import java.time.ZonedDateTime
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -87,18 +89,30 @@ object AlarmMath {
     }
 
     /**
-     * The next alarm to ring as a calendar entry for "Coming up" on home ("Alarm: Morning tablets"),
-     * or null when none is on. Its id is negative (-1 - slot), so a tap can tell it from a real event.
+     * Whether flying east jumped the clock past the ring of [a] that was set for [at] in [zone]: that day's
+     * time has gone by here, though the moment itself is still to come. (Flying west, the time is still ahead.)
      */
-    fun nextAsEvent(alarms: List<WayneAlarm>, now: ZonedDateTime): Event? {
-        val a = alarms.filter { it.on }.minByOrNull { next(it, now) } ?: return null
-        val at = next(a, now).toInstant().toEpochMilli()
+    fun jumpedOver(a: WayneAlarm, at: Long, zone: ZoneId, now: ZonedDateTime): Boolean {
+        val set = Instant.ofEpochMilli(at)
+        if (zone == now.zone || !set.isAfter(now.toInstant())) return false
+        return !ZonedDateTime.of(set.atZone(zone).toLocalDate(), LocalTime.of(a.hour, a.minute), now.zone).isAfter(now)
+    }
+
+    /**
+     * The next alarm to ring as a calendar entry for "Coming up" on home ("Alarm: Morning tablets"),
+     * or null when none is on. [dueAt] is when a slot's ring is set for with Android, or 0. Its id is negative (-1 - slot), so a tap can tell it from a real event.
+     */
+    fun nextAsEvent(alarms: List<WayneAlarm>, now: ZonedDateTime, dueAt: (Int) -> Long = { 0L }): Event? {
+        val nowMs = now.toInstant().toEpochMilli()
+        val (a, at) = alarms.filter { it.on }
+            .map { it to (dueAt(it.slot).takeIf { d -> d > nowMs } ?: next(it, now).toInstant().toEpochMilli()) }
+            .minByOrNull { it.second } ?: return null
         return Event(-1L - a.slot, "Alarm: ${a.name}", at, at, allDay = false)
     }
 
     /** [events] with the next alarm slotted in by time. */
-    fun withNextAlarm(events: List<Event>, alarms: List<WayneAlarm>, now: ZonedDateTime): List<Event> =
-        (events + listOfNotNull(nextAsEvent(alarms, now))).sortedBy { it.begin }
+    fun withNextAlarm(events: List<Event>, alarms: List<WayneAlarm>, now: ZonedDateTime, dueAt: (Int) -> Long = { 0L }): List<Event> =
+        (events + listOfNotNull(nextAsEvent(alarms, now, dueAt))).sortedBy { it.begin }
 
     /** The first slot not in use, or null when all three are. */
     fun freeSlot(alarms: List<WayneAlarm>): Int? = (0 until MAX).firstOrNull { s -> alarms.none { it.slot == s } }
@@ -142,14 +156,25 @@ object AlarmStore {
         changed(c)
     }
 
+    /** For loading a saved setup: these alarms instead of the ones here. */
+    fun replaceAll(c: Context, alarms: List<WayneAlarm>) {
+        val e = p(c).edit().putString("list", AlarmMath.encode(alarms))
+        (0 until AlarmMath.MAX).forEach { e.forget(it) }
+        e.commit()
+        changed(c)
+    }
+
     private fun android.content.SharedPreferences.Editor.forget(slot: Int) =
         remove("snooze$slot").remove("round$slot").remove("next$slot").remove("ring$slot")
 
     /** When this alarm's next regular ring was set for, or 0. In the past means it never rang (phone off). */
     fun nextDue(c: Context, slot: Int): Long = p(c).getLong("next$slot", 0L)
-    fun setNextDue(c: Context, slot: Int, at: Long) {
-        p(c).edit().putLong("next$slot", at).commit()
+    fun setNextDue(c: Context, slot: Int, at: Long, zone: ZoneId) {
+        p(c).edit().putLong("next$slot", at).putString("zone$slot", zone.id).commit()
     }
+
+    /** The time zone [nextDue] was worked out in, or null. */
+    fun nextZone(c: Context, slot: Int): ZoneId? = runCatching { ZoneId.of(p(c).getString("zone$slot", null)) }.getOrNull()
 
     /** When [slot] started ringing, if it hasn't been stopped, snoozed or rung out since; else 0. */
     fun ringStart(c: Context, slot: Int): Long = p(c).getLong("ring$slot", 0L)
@@ -249,8 +274,15 @@ object AlarmScheduler {
                 }
                 else -> Unit
             }
-            val next = if (a.on) AlarmMath.next(a, now).toInstant().toEpochMilli() else null
-            AlarmStore.setNextDue(c, slot, next ?: 0L)
+            val was = AlarmStore.nextDue(c, slot)
+            val zone = AlarmStore.nextZone(c, slot)
+            val next = when {
+                !a.on -> null
+                // Flew east past today's time: ring when it was going to, a day after the last one, not skip it.
+                zone != null && AlarmMath.jumpedOver(a, was, zone, now) -> was
+                else -> AlarmMath.next(a, now).toInstant().toEpochMilli().also { AlarmStore.setNextDue(c, slot, it, now.zone) }
+            }
+            if (next == null) AlarmStore.setNextDue(c, slot, 0L, now.zone)
             set(c, am, slot, listOfNotNull(AlarmStore.snoozeUntil(c, slot).takeIf { it > nowMs }, next).minOrNull())
         }
         if (!stillRinging(c, am, TIMER, nowMs)) {

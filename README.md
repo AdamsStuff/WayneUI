@@ -45,7 +45,7 @@ The key goes in repo secrets (**Settings → Secrets and variables → Actions**
 | `WAYNE_KEY_PASSWORD` | the key password |
 
 Keep a copy of the keystore somewhere safe. If it's lost, the next update means uninstalling,
-which wipes Wayne's tile setup.
+which wipes Wayne's setup (save it first: Settings, **Save or load setup**).
 
 ## Automated tests
 
@@ -78,6 +78,8 @@ which wipes Wayne's tile setup.
 5. Under **Phone page: people to call**, tap **Add a person from Contacts** for each favorite.
    Check the tiles and the Messaging folder, and tick the apps under **Show new messages from**.
 6. In Samsung's battery settings, make sure WayneUI isn't in "Sleeping apps" or "Deep sleeping apps".
+7. **Save or load setup → Save to a file**, to Google Drive. After a reset or on a new phone, **Load from a file** brings back
+   the tiles, people to call, alarms and choices; permissions (step 3) are still by hand.
 
 To go back to Samsung's home screen: **Settings → Apps → Choose default apps → Home app**.
 

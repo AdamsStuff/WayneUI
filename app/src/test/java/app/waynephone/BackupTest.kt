@@ -1,0 +1,34 @@
+package app.waynephone
+
+import app.waynephone.data.AlarmDays
+import app.waynephone.data.AlarmMath
+import app.waynephone.data.WayneAlarm
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+class BackupTest {
+    private val tiles = TileCodec.encode(listOf(Tile("a", "Camera", TileKind.APP, listOf("cam"), TileIcon.CAMERA, TileColor.TEAL)))
+    private val settings = mapOf(
+        "tiles" to tiles, "favorites" to "[]", "unreadApps" to setOf("a", "b"), "maxAgeHours" to 48,
+        "placeName" to "Town", "placeLat" to 39.25f, "whatsAppOnWifi" to false,
+    )
+    private val alarms = AlarmMath.encode(listOf(WayneAlarm(0, 8, 5, "Morning tablets", AlarmDays.EVERY_DAY, true)))
+
+    @Test fun everythingComesBack() {
+        // Which calls were seen belongs to the old phone, so it isn't saved.
+        assertEquals(settings to alarms, Backup.decode(Backup.encode(settings + ("missedSeen" to 5L), alarms)))
+        assertEquals(settings to "", Backup.decode(Backup.encode(settings, "")))
+    }
+
+    @Test fun damagedOrOtherFilesAreRefused() {
+        val good = Backup.encode(settings, alarms)
+        assertNull(Backup.decode(""))
+        assertNull(Backup.decode("{}"))
+        assertNull(Backup.decode(good.dropLast(20)))
+        assertNull(Backup.decode(Backup.encode(settings + ("maxAgeHours" to "lots"), alarms)))
+        assertNull(Backup.decode(Backup.encode(settings + ("tiles" to "junk"), alarms)))
+        assertNull(Backup.decode(Backup.encode(settings - "tiles", alarms)))
+        assertNull(Backup.decode(Backup.encode(settings, "$alarms\njunk")))
+    }
+}

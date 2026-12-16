@@ -47,6 +47,23 @@ class WayneAlarmsTest {
         assertEquals(8, AlarmMath.next(alarm(8, 0), at(2026, 10, 31, 9, 0)).hour)
     }
 
+    @Test fun flyingPastAnAlarmDoesntSkipIt() {
+        val due = at(2026, 12, 7, 8, 0).toInstant().toEpochMilli()
+        fun jumped(zone: String, now: ZonedDateTime, a: WayneAlarm = alarm(8, 0)) =
+            AlarmMath.jumpedOver(a, due, ny, now.withZoneSameInstant(ZoneId.of(zone)))
+        val halfSix = at(2026, 12, 7, 6, 30)
+        // London: 11:30 AM there, so 8 AM has gone by, but the ring hasn't come yet.
+        assertEquals(true, jumped("Europe/London", halfSix))
+        // West, 8 AM is still ahead; at home nothing changed; and once it's due it isn't "jumped".
+        assertEquals(false, jumped("America/Los_Angeles", halfSix))
+        assertEquals(false, jumped("America/New_York", halfSix))
+        assertEquals(false, jumped("Europe/London", at(2026, 12, 7, 8, 0)))
+        // Landed the evening before: tomorrow's 8 AM is still ahead there.
+        assertEquals(false, jumped("Europe/London", at(2026, 12, 6, 18, 0)))
+        // "Coming up" on home shows the ring Android has, not tomorrow's.
+        assertEquals(due, AlarmMath.nextAsEvent(listOf(alarm(8, 0)), halfSix.withZoneSameInstant(ZoneId.of("Europe/London"))) { due }!!.begin)
+    }
+
     @Test fun saveAndLoad() {
         val list = listOf(alarm(8, 0), alarm(18, 5, AlarmDays.WEEKDAYS, slot = 2).copy(name = "Evening tablets", on = false))
         assertEquals(list, AlarmMath.decode(AlarmMath.encode(list)))

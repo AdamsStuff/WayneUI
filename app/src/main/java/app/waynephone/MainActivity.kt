@@ -184,7 +184,7 @@ private fun Root(homePresses: Int) {
     // Wayne's next alarm shows in "Coming up" among his appointments.
     val alarmChanges by app.waynephone.data.AlarmStore.changes.collectAsState()
     val homeEvents = remember(events, alarmChanges, now / MINUTE) {
-        app.waynephone.data.AlarmMath.withNextAlarm(events, app.waynephone.data.AlarmStore.alarms(context), java.time.ZonedDateTime.now())
+        app.waynephone.data.AlarmMath.withNextAlarm(events, app.waynephone.data.AlarmStore.alarms(context), java.time.ZonedDateTime.now()) { app.waynephone.data.AlarmStore.nextDue(context, it) }
     }
 
     // Weather: from the saved reading straight away, then at most every 15 minutes.

@@ -6,6 +6,25 @@ import android.content.Context
 object Prefs {
     private fun p(c: Context) = c.getSharedPreferences("wayne", Context.MODE_PRIVATE)
 
+    /** For [Backup]. */
+    internal fun all(c: Context): Map<String, *> = p(c).all
+
+    /** Removes [keys], then puts [values] in. */
+    internal fun replace(c: Context, keys: Set<String>, values: Map<String, Any>) {
+        val e = p(c).edit()
+        keys.forEach { e.remove(it) }
+        values.forEach { (k, v) ->
+            when (v) {
+                is String -> e.putString(k, v)
+                is Boolean -> e.putBoolean(k, v)
+                is Int -> e.putInt(k, v)
+                is Float -> e.putFloat(k, v)
+                is Set<*> -> e.putStringSet(k, v.filterIsInstance<String>().toSet())
+            }
+        }
+        e.commit()
+    }
+
     fun tiles(c: Context): List<Tile> {
         var tiles = TileCodec.decode(p(c).getString("tiles", null)) ?: Defaults.tiles(c).also { saveTiles(c, it) }
         if (!p(c).getBoolean("phonePage", false)) {

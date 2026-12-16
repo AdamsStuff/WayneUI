@@ -69,6 +69,8 @@ object UnreadStore {
         loaded = true
         prefs = c.applicationContext.getSharedPreferences("wayne_kept", Context.MODE_PRIVATE)
         kept = KeptCodec.decode(prefs?.getString("kept", null))
+            // The notification's own call-back button didn't survive the restart, so the row needs a number.
+            .map { u -> if (u.missedCall && u.number == null) u.copy(number = Calls.numberOf(c, u)) else u }
     }
 
     private fun publish() {

@@ -191,8 +191,8 @@ object Calls {
      */
     fun canGoOut(c: Context, u: Unread): Boolean {
         if (whatsAppCall(c, u.number.orEmpty()) != null) return true
-        // WhatsApp and the like ring back over the internet.
-        if (!app.waynephone.Defaults.isDialer(c, u.pkg)) return c.getSystemService(ConnectivityManager::class.java)?.activeNetwork != null
+        // With no number to ring, WhatsApp and the like ring back over the internet.
+        if (u.number == null && !app.waynephone.Defaults.isDialer(c, u.pkg)) return c.getSystemService(ConnectivityManager::class.java)?.activeNetwork != null
         return inService
     }
 
@@ -244,24 +244,43 @@ object Calls {
     fun contacts(c: Context): List<Contact> {
         if (!canReadContacts(c)) return emptyList()
 
-        val best = linkedMapOf<Long, Pair<Contact, Boolean>>()
+        val all = mutableListOf<Pair<Contact, Int>>()
         runCatching {
             c.contentResolver.query(
-                P.CONTENT_URI, arrayOf(P.CONTACT_ID, P.DISPLAY_NAME, P.NUMBER, P.IS_SUPER_PRIMARY),
+                P.CONTENT_URI, arrayOf(P.TYPE, P.DISPLAY_NAME, P.NUMBER, P.IS_SUPER_PRIMARY),
                 null, null, null,
             )?.use { cur ->
                 while (cur.moveToNext()) {
                     val number = cur.getString(2)?.takeIf { it.isNotBlank() } ?: continue
-                    val id = cur.getLong(0)
-                    val primary = cur.getInt(3) != 0
-                    val have = best[id]
-                    if (have == null || (primary && !have.second)) {
-                        best[id] = Contact(cur.getString(1)?.takeIf { it.isNotBlank() } ?: number, number) to primary
-                    }
+                    val rank = when { cur.getInt(3) != 0 -> 0; cur.getInt(0) == P.TYPE_MOBILE -> 1; else -> 2 }
+                    all += Contact(cur.getString(1)?.takeIf { it.isNotBlank() } ?: number, number) to rank
                 }
             }
         }
-        return sortContacts(best.values.map { it.first })
+        return sortContacts(onePerName(all))
+    }
+
+    /**
+     * One row per name, with the lowest-ranked number (default, then mobile, then any). By name, as the same
+     * person is often saved twice (phone and Google, say) and Wayne couldn't tell the two rows apart.
+     */
+    fun onePerName(all: List<Pair<Contact, Int>>): List<Contact> =
+        all.groupBy { it.first.name.trim().lowercase() }.values.map { same -> same.minBy { it.second }.first }
+
+    /**
+     * The number for a missed call kept from before a restart, when its notification only had a name:
+     * the one that called, from the call log, else that person's in the contacts.
+     */
+    fun numberOf(c: Context, u: Unread): String? {
+        if (lastDigits(u.from) != null && u.from.none(Char::isLetter)) return u.from
+        val logged = if (!canReadLog(c) || !app.waynephone.Defaults.isDialer(c, u.pkg)) null else runCatching {
+            c.contentResolver.query(
+                CallLog.Calls.CONTENT_URI, arrayOf(CallLog.Calls.NUMBER),
+                "${CallLog.Calls.CACHED_NAME} = ? AND ${CallLog.Calls.TYPE} = ${CallLog.Calls.MISSED_TYPE}", arrayOf(u.from),
+                "${CallLog.Calls.DATE} DESC",
+            )?.use { cur -> if (cur.moveToFirst()) cur.getString(0)?.takeIf { it.isNotBlank() } else null }
+        }.getOrNull()
+        return logged ?: contacts(c).firstOrNull { it.name.equals(u.from, true) }?.number
     }
 
     fun sortContacts(list: List<Contact>) = list.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.name })

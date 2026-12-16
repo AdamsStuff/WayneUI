@@ -161,6 +161,24 @@ fun SetupScreen(
         if (f != null && favorites.size < Calls.MAX_FAVORITES) onFavorites(favorites + f)
     }
 
+    var backupNote by rememberSaveable { mutableStateOf<String?>(null) }
+    val saveFile = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri != null) backupNote = runCatching {
+            context.contentResolver.openOutputStream(uri, "wt")!!.use { it.write(app.waynephone.Backup.save(context).toByteArray()) }
+        }.fold({ "Saved" }, { "That didn't save. Try another place." })
+    }
+    val loadFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            val ok = runCatching {
+                val text = context.contentResolver.openInputStream(uri)!!.use { it.readBytes().decodeToString() }
+                app.waynephone.Backup.load(context, text)
+            }.getOrDefault(false)
+            backupNote = if (ok) "Loaded" else "That isn't a WayneUI setup file, so nothing was changed."
+            // Home read the old setup when it started.
+            if (ok) { WeatherRepo.clearCache(context); (context as? android.app.Activity)?.recreate() }
+        }
+    }
+
     val roles = context.getSystemService(RoleManager::class.java)
     val isHome = remember(checks) { roles?.isRoleHeld(RoleManager.ROLE_HOME) == true }
     val hasNotif = remember(checks) { UnreadStore.hasAccess(context) }
@@ -236,6 +254,8 @@ fun SetupScreen(
             MenuRow("Weather", where) { page = SetupPage.WEATHER }
         }
         item { MenuRow("Theme", Palette.theme.label) { page = SetupPage.THEME } }
+
+        item { MenuRow("Save or load setup", "For a reset or a new phone") { page = SetupPage.BACKUP } }
 
         item { Section("If WayneUI stops working") }
         item {
@@ -488,6 +508,19 @@ fun SetupScreen(
             Choices(Theme.entries.map { it to it.label }, Palette.theme) { Palette.theme = it; Prefs.setTheme(context, it) }
         }
             }
+            SetupPage.BACKUP -> {
+        item {
+            Text(
+                "Saves the tiles, people to call, alarms and everything else in Settings to a file. Save it to Google Drive or send it to yourself: " +
+                    "a file left on this phone is lost in a reset. It has the names and numbers of the people to call, so keep it private.",
+                color = Palette.Muted, fontSize = 15.sp,
+            )
+        }
+        item { Button(onClick = { backupNote = null; saveFile.launch("WayneUI setup ${java.time.LocalDate.now()}.json") }, colors = ButtonDefaults.buttonColors(containerColor = Palette.Accent, contentColor = Palette.OnAccent)) { Text("Save to a file", fontWeight = FontWeight.Bold) } }
+        item { Text("Loading replaces the setup on this phone. Permissions still need turning on by hand, and apps need installing.", color = Palette.Muted, fontSize = 15.sp, modifier = Modifier.padding(top = 14.dp)) }
+        item { OutlinedButton(onClick = { backupNote = null; loadFile.launch(arrayOf("*/*")) }) { Text("Load from a file", color = Palette.Text, fontWeight = FontWeight.Bold) } }
+        backupNote?.let { item { Text(it, color = Palette.Text, fontSize = 18.sp, fontWeight = FontWeight.Bold) } }
+            }
         }
         }
     }
@@ -502,6 +535,7 @@ private enum class SetupPage(val title: String) {
     WARNINGS("Settings Warnings"),
     WEATHER("Weather"),
     THEME("Theme"),
+    BACKUP("Save or load setup"),
 }
 
 @Composable
