@@ -69,4 +69,12 @@ class WayneAlarmsTest {
         assertEquals(1, AlarmMath.freeSlot(listOf(alarm(8, 0, slot = 0), alarm(9, 0, slot = 2))))
         assertNull(AlarmMath.freeSlot((0 until 3).map { alarm(8, 0, slot = it) }))
     }
+
+    @Test fun aLateRingStillRingsForAnHourThenCountsAsMissed() {
+        val eight = at(2026, 12, 7, 8, 0).toInstant().toEpochMilli()
+        assertEquals(AlarmMath.Due.UPCOMING, AlarmMath.due(eight, eight - 1))
+        assertEquals(AlarmMath.Due.RING_NOW, AlarmMath.due(eight, eight))
+        assertEquals(AlarmMath.Due.RING_NOW, AlarmMath.due(eight, eight + 60 * 60_000L))
+        assertEquals(AlarmMath.Due.MISSED, AlarmMath.due(eight, eight + 60 * 60_000L + 1))
+    }
 }

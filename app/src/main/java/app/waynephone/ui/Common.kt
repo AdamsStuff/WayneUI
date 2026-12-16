@@ -29,6 +29,17 @@ import androidx.compose.ui.unit.sp
 import app.waynephone.AppLauncher
 
 /**
+ * Wayne may double-tap. When a page has just changed, taps are ignored for a moment, so the
+ * second tap doesn't press whatever the new page has in the same spot.
+ */
+object TapGuard {
+    private const val HOLD_MS = 500L
+    private var until = 0L
+    fun hold() { until = android.os.SystemClock.uptimeMillis() + HOLD_MS }
+    fun leftMs(): Long = (until - android.os.SystemClock.uptimeMillis()).coerceAtLeast(0L)
+}
+
+/**
  * Tap only (no long-press or double-tap), with a firm buzz and a visible press, so every
  * tap is felt and seen. [pressed] colour replaces [fill] while a finger is down.
  */
@@ -47,6 +58,7 @@ fun Modifier.bigTap(
         .background(if (down) pressed else fill, shape)
         .then(if (border != null) Modifier.border(3.dp, border, shape) else Modifier)
         .clickable(interactionSource = source, indication = null) {
+            if (TapGuard.leftMs() > 0L) return@clickable
             view.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
             onTap()
         }

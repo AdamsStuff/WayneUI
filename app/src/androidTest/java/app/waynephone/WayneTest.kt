@@ -138,6 +138,8 @@ abstract class WayneTest(
         see(m, what = what)
         val node = compose.onAllNodes(m)[index]
         scrollIfNeeded(node)
+        // Taps right after a page change are ignored on purpose (see TapGuard).
+        Thread.sleep(app.waynephone.ui.TapGuard.leftMs())
         node.performClick()
         compose.waitForIdle()
     }

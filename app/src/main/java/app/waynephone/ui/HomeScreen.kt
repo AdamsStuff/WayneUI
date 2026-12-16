@@ -95,6 +95,9 @@ fun HomeScreen(
     onAlertTap: () -> Unit = {},
     /** False when notification access is off: hide "No new messages" (the alert explains). */
     canSeeMessages: Boolean = true,
+    /** The alarm or timer ringing right now: takes the alerts' place, and opens its Stop page. */
+    ringing: String? = null,
+    onRinging: () -> Unit = {},
 ) {
     val groups = remember(unread) { groupUnread(unread) }
     val zone = ZoneId.systemDefault()
@@ -111,7 +114,7 @@ fun HomeScreen(
     val hasEvent = !events.isNullOrEmpty()
     val eventLines = if (groups.size > 2) 1 else 2
     val budget = maxHeight - 112.dp - 90.dp - TILE_ROW_RESERVE * 2 - 12.dp - 12.dp * 3 -
-        (if (hasEvent) (if (eventLines == 1) 50.dp else 98.dp) else 0.dp) - alertHeight(alerts)
+        (if (hasEvent) (if (eventLines == 1) 50.dp else 98.dp) else 0.dp) - (if (ringing != null) RINGING_HEIGHT else alertHeight(alerts))
     val maxRows = (budget / 74.dp).toInt().coerceIn(1, MAX_UNREAD)
     // Room left once the people are shown (no "See all" bar frees ~53 dp) goes to more events:
     // "Coming up" with 2 events costs ~88 dp more than one event, with 3 ~150.
@@ -124,11 +127,12 @@ fun HomeScreen(
     }.coerceAtMost(events?.size ?: 0)
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Clock(now, zone, weather, onClockTap, onWeatherTap, onDateTap)
-        if (alerts.isNotEmpty()) SettingsAlert(alerts, onAlertTap)
+        if (ringing != null) RingingCard(ringing, onRinging)
+        else if (alerts.isNotEmpty()) SettingsAlert(alerts, onAlertTap)
         if (groups.isEmpty()) {
             if (canSeeMessages) AllCaughtUp()
             // Nothing new: the calendar gets the room instead.
-            if (!events.isNullOrEmpty()) ComingUp(now, zone, events.take(if (alerts.isEmpty()) 3 else 2), onEvent)
+            if (!events.isNullOrEmpty()) ComingUp(now, zone, events.take(if (alerts.isEmpty() && ringing == null) 3 else 2), onEvent)
         } else {
             // As many people as fit (see maxRows), then "See all".
             NewCard(now, zone, groups, unread.size, maxRows, onUnread, onSeeAll)
@@ -338,7 +342,7 @@ val LocalCallBack = androidx.compose.runtime.staticCompositionLocalOf<(Unread) -
 /** After "Call …?": rings the number straight away when allowed, else the app's own call-back action. */
 fun placeCallBack(context: android.content.Context, u: Unread) {
     UnreadStore.opened(context, u)
-    app.waynephone.Prefs.setMissedSeen(context, System.currentTimeMillis())
+    app.waynephone.Prefs.setMissedSeenFrom(context, u)
     val number = u.number
     if (number != null) app.waynephone.data.Calls.call(context, number)
     else u.callBack?.let { AppLauncher.send(it) }
@@ -389,6 +393,24 @@ private fun appWord(pkg: String): String {
 private fun alertHeight(alerts: List<String>): Dp = when {
     alerts.isEmpty() -> 0.dp
     else -> 70.dp + (if (alerts.first().length > 21) 27.dp else 0.dp) + (if (alerts.size > 1) 26.dp else 0.dp)
+}
+
+private val RINGING_HEIGHT = 108.dp
+
+@Composable
+private fun RingingCard(title: String, onTap: () -> Unit) {
+    val orange = Palette.tile(TileColor.ORANGE)
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .height(RINGING_HEIGHT - 12.dp)
+            .bigTap(Round22, orange.mark, pressed = orange.border) { onTap() }
+            .padding(horizontal = 18.dp),
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Text(title, color = Color.Black, fontSize = 28.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text("Ringing. Tap here to stop it", color = Color.Black, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+    }
 }
 
 /** A gentle reminder that a setting has changed (ringer off, Wi-Fi off...). Tapping opens Quick Settings. */

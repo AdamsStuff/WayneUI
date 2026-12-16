@@ -55,6 +55,18 @@ object AlarmMath {
     /** Room for three alarms (Adam, 2026-12-07). */
     const val MAX = 3
 
+    /** A ring Android couldn't deliver (phone off, restarted) still rings if it's at most this late; after that it's missed. */
+    const val LATE_MS = 60 * 60_000L
+
+    enum class Due { UPCOMING, RING_NOW, MISSED }
+
+    /** What to do now about a ring that was set for [at]. */
+    fun due(at: Long, now: Long): Due = when {
+        at > now -> Due.UPCOMING
+        now - at <= LATE_MS -> Due.RING_NOW
+        else -> Due.MISSED
+    }
+
     /** Names to pick from: no typing for Wayne. */
     val NAMES = listOf("Morning tablets", "Midday tablets", "Evening tablets", "Bedtime tablets", "Wake up", "Alarm")
 
@@ -120,13 +132,44 @@ object AlarmStore {
     fun save(c: Context, a: WayneAlarm) {
         val list = alarms(c).filter { it.slot != a.slot } + a
         p(c).edit().putString("list", AlarmMath.encode(list.sortedBy { it.slot }))
-            .remove("snooze${a.slot}").remove("round${a.slot}").commit()
+            .forget(a.slot).commit()
         changed(c)
     }
 
     fun delete(c: Context, slot: Int) {
         p(c).edit().putString("list", AlarmMath.encode(alarms(c).filter { it.slot != slot }))
-            .remove("snooze$slot").remove("round$slot").commit()
+            .forget(slot).commit()
+        changed(c)
+    }
+
+    private fun android.content.SharedPreferences.Editor.forget(slot: Int) =
+        remove("snooze$slot").remove("round$slot").remove("next$slot").remove("ring$slot")
+
+    /** When this alarm's next regular ring was set for, or 0. In the past means it never rang (phone off). */
+    fun nextDue(c: Context, slot: Int): Long = p(c).getLong("next$slot", 0L)
+    fun setNextDue(c: Context, slot: Int, at: Long) {
+        p(c).edit().putLong("next$slot", at).commit()
+    }
+
+    /** When [slot] started ringing, if it hasn't been stopped, snoozed or rung out since; else 0. */
+    fun ringStart(c: Context, slot: Int): Long = p(c).getLong("ring$slot", 0L)
+
+    /** Everything still waiting for Stop, oldest first. On disk, so a crash or restart can't lose one. */
+    fun ringingSlots(c: Context): List<Int> =
+        ((0 until AlarmMath.MAX) + AlarmScheduler.TIMER).filter { ringStart(c, it) != 0L }.sortedBy { ringStart(c, it) }
+
+    /** [slot] is ringing now. Also puts the next day's ring with Android. */
+    fun began(c: Context, slot: Int) {
+        val e = p(c).edit().remove("next$slot").remove("snooze$slot")
+        if (slot == AlarmScheduler.TIMER) e.putLong("timerEnd", 0L).putLong("timerPaused", 0L)
+        if (ringStart(c, slot) == 0L) e.putLong("ring$slot", System.currentTimeMillis())
+        e.commit()
+        changed(c)
+    }
+
+    /** [slot] was stopped, or rests until [ringAgain]. */
+    fun ended(c: Context, slot: Int, ringAgain: Long = 0L) {
+        p(c).edit().remove("ring$slot").remove("next$slot").putLong("snooze$slot", ringAgain).commit()
         changed(c)
     }
 
@@ -150,6 +193,14 @@ object AlarmStore {
     fun setTimer(c: Context, end: Long, paused: Long = 0L) {
         p(c).edit().putLong("timerEnd", end).putLong("timerPaused", paused).commit()
         changed(c)
+    }
+
+    internal fun clearTimer(c: Context) {
+        p(c).edit().putLong("timerEnd", 0L).forget(AlarmScheduler.TIMER).commit()
+    }
+
+    internal fun clearRing(c: Context, slot: Int) {
+        p(c).edit().forget(slot).commit()
     }
 
     /** Alarms that rang out three times without an answer ("Morning tablets, 8 AM"). */
@@ -179,12 +230,53 @@ object AlarmScheduler {
         val alarms = AlarmStore.alarms(c)
         for (slot in 0 until AlarmMath.MAX) {
             val a = alarms.firstOrNull { it.slot == slot }
-            val snooze = AlarmStore.snoozeUntil(c, slot).takeIf { it > nowMs && a != null }
-            val next = if (a?.on == true) AlarmMath.next(a, now).toInstant().toEpochMilli() else null
-            set(c, am, slot, listOfNotNull(snooze, next).minOrNull())
+            if (a == null) {
+                set(c, am, slot, null)
+                continue
+            }
+            if (stillRinging(c, am, slot, nowMs)) continue
+            val waiting = listOf(AlarmStore.snoozeUntil(c, slot), if (a.on) AlarmStore.nextDue(c, slot) else 0L, AlarmStore.ringStart(c, slot))
+                .filter { it != 0L }.minOrNull()
+            when (waiting?.let { AlarmMath.due(it, nowMs) }) {
+                // Should have rung already: the phone was off, or the ring is on its way right now.
+                AlarmMath.Due.RING_NOW -> {
+                    set(c, am, slot, waiting)
+                    continue
+                }
+                AlarmMath.Due.MISSED -> {
+                    AlarmStore.clearRing(c, slot)
+                    AlarmStore.addMissed(c, "${a.name}, ${RingService.timeOf(a)}")
+                }
+                else -> Unit
+            }
+            val next = if (a.on) AlarmMath.next(a, now).toInstant().toEpochMilli() else null
+            AlarmStore.setNextDue(c, slot, next ?: 0L)
+            set(c, am, slot, listOfNotNull(AlarmStore.snoozeUntil(c, slot).takeIf { it > nowMs }, next).minOrNull())
         }
-        set(c, am, TIMER, AlarmStore.timerEnd(c).takeIf { it > nowMs })
+        if (!stillRinging(c, am, TIMER, nowMs)) {
+            val end = AlarmStore.timerEnd(c)
+            val waiting = listOf(end, AlarmStore.ringStart(c, TIMER)).filter { it != 0L }.minOrNull()
+            val missed = waiting != null && AlarmMath.due(waiting, nowMs) == AlarmMath.Due.MISSED
+            if (missed) {
+                AlarmStore.clearTimer(c)
+                AlarmStore.addMissed(c, "Timer")
+            }
+            set(c, am, TIMER, waiting.takeUnless { missed })
+        }
         TimerNotice.update(c)
+    }
+
+    /**
+     * While [slot] waits for Stop, Android holds a check-up ring a minute ahead (renewed each minute by
+     * [RingService]), so if the app is killed or the phone restarts mid-ring, it rings again.
+     */
+    private fun stillRinging(c: Context, am: AlarmManager, slot: Int, now: Long): Boolean {
+        val start = AlarmStore.ringStart(c, slot)
+        if (start == 0L) return false
+        val live = RingService.ringing.value != null
+        if (!live && AlarmMath.due(start, now) == AlarmMath.Due.MISSED) return false
+        set(c, am, slot, now + if (live) 60_000L else 3_000L)
+        return true
     }
 
     private fun set(c: Context, am: AlarmManager, slot: Int, at: Long?) {

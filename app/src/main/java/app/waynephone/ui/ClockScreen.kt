@@ -88,6 +88,7 @@ fun ClockScreen(now: Long, onHome: () -> Unit = {}) {
     val alarms = remember(changes) { AlarmStore.alarms(context).sortedBy { it.minuteOfDay } }
     var tab by remember { mutableStateOf(ClockTab.ALARMS) }
     var step by remember { mutableStateOf<AlarmStep?>(null) }
+    remember(step) { TapGuard.hold() }
     // Coming here is how missed alarms on home get seen.
     LaunchedEffect(Unit) { AlarmStore.clearMissed(context) }
 

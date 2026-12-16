@@ -72,7 +72,9 @@ class RingService : Service() {
         }
 
         /** Whether the Stop page is on screen; set by [RingActivity]. */
-        @Volatile private var screenUp = false
+        private val screenUp get() = screens > 0
+        /** Counted, as a closing page's "gone" can arrive after the next page's "up". */
+        private var screens = 0
 
         /**
          * The Stop page came up or went away. While it's up the urgent alert is taken away, which also
@@ -80,7 +82,7 @@ class RingService : Service() {
          * gone the urgent alert comes back, so an alarm left ringing can't be missed.
          */
         fun screenShown(shown: Boolean) {
-            screenUp = shown
+            screens = (screens + if (shown) 1 else -1).coerceAtLeast(0)
             running?.alert()
         }
 
@@ -113,15 +115,20 @@ class RingService : Service() {
         android.util.Log.i("WayneRing", "$action while ringing ${_ringing.value}")
         when (action) {
             ACTION_STOP -> {
-                _ringing.value?.let { if (it.slot != AlarmScheduler.TIMER) AlarmStore.setRound(this, it.slot, 0) }
-                finish()
+                _ringing.value?.let {
+                    AlarmStore.setRound(this, it.slot, 0)
+                    AlarmStore.ended(this, it.slot)
+                }
+                nextOrFinish()
             }
             ACTION_SNOOZE -> {
-                _ringing.value?.takeIf { it.canSnooze }?.let {
+                // The timer can't be snoozed: leave it ringing.
+                if (_ringing.value?.canSnooze == false) return
+                _ringing.value?.let {
                     AlarmStore.setRound(this, it.slot, 0)
-                    AlarmStore.setSnooze(this, it.slot, System.currentTimeMillis() + SNOOZE_MS)
+                    AlarmStore.ended(this, it.slot, ringAgain = System.currentTimeMillis() + SNOOZE_MS)
                 }
-                finish()
+                nextOrFinish()
             }
             else -> if (_ringing.value == null) finish()
         }
@@ -129,29 +136,48 @@ class RingService : Service() {
 
     private fun begin(slot: Int) {
         android.util.Log.i("WayneRing", "ring slot $slot")
-        val r = if (slot == AlarmScheduler.TIMER) {
-            AlarmStore.setTimer(this, 0L)
-            Ringing(slot, "Timer done", canSnooze = false)
-        } else {
-            val a = AlarmStore.alarms(this).firstOrNull { it.slot == slot }
-            val snoozed = AlarmStore.snoozeUntil(this, slot) != 0L
-            // Turned off or deleted since it was set: nothing to ring.
-            if (a == null || (!a.on && !snoozed)) {
-                // startForegroundService must still be answered with startForeground.
-                AlarmHealth.ensureChannel(this)
-                val current = _ringing.value
-                val n = current?.let { notification(it, urgent = false) }
-                    ?: Notification.Builder(this, AlarmHealth.CHANNEL).setSmallIcon(android.R.drawable.ic_lock_idle_alarm).build()
-                startForeground(NOTIFICATION, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
-                if (current == null) finish()
-                return
-            }
-            AlarmStore.setSnooze(this, slot, 0L) // also schedules the next day's ring
-            Ringing(slot, a.name, canSnooze = true)
+        val current = _ringing.value
+        // The check-up for something already ringing (or waiting behind it): only renew it.
+        val checkUp = current != null && AlarmStore.ringStart(this, slot) != 0L
+        val r = if (checkUp) null else ringingFor(slot)
+        if (r == null) {
+            // Or turned off / deleted since it was set: nothing to ring. startForegroundService
+            // must still be answered with startForeground.
+            AlarmHealth.ensureChannel(this)
+            val n = current?.let { notification(it, urgent = false) }
+                ?: Notification.Builder(this, AlarmHealth.CHANNEL).setSmallIcon(android.R.drawable.ic_lock_idle_alarm).build()
+            startForeground(NOTIFICATION, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
+            if (checkUp) AlarmScheduler.scheduleAll(this) else if (current == null) finish()
+            return
         }
-        // A second alarm while one rings takes over the same screen and sound.
+        ring(r)
+    }
+
+    /** What to show for [slot], or null if that alarm was turned off or deleted. */
+    private fun ringingFor(slot: Int): Ringing? {
+        if (slot == AlarmScheduler.TIMER) return Ringing(slot, "Timer done", canSnooze = false)
+        val a = AlarmStore.alarms(this).firstOrNull { it.slot == slot } ?: return null
+        val waiting = AlarmStore.snoozeUntil(this, slot) != 0L || AlarmStore.ringStart(this, slot) != 0L
+        return if (a.on || waiting) Ringing(slot, a.name, canSnooze = true) else null
+    }
+
+    /** The one on screen is dealt with: ring what it interrupted, if anything, else stop. */
+    private fun nextOrFinish() {
+        for (slot in AlarmStore.ringingSlots(this)) {
+            ringingFor(slot)?.let { return ring(it) }
+            AlarmStore.ended(this, slot)
+        }
+        finish()
+    }
+
+    private fun ring(r: Ringing) {
+        // A second alarm while one rings takes over the same screen and sound; the first one
+        // stays in AlarmStore.ringingSlots and comes back after Stop.
         quiet()
+        // A double tap on Stop must not also stop the next alarm.
+        app.waynephone.ui.TapGuard.hold()
         _ringing.value = r
+        AlarmStore.began(this, r.slot)
         AlarmHealth.ensureChannel(this)
         startForeground(NOTIFICATION, notification(r, urgent = false), ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
         alert()
@@ -167,6 +193,7 @@ class RingService : Service() {
 
     private fun unanswered() {
         val r = _ringing.value ?: return finish()
+        var again = 0L
         if (r.slot != AlarmScheduler.TIMER) {
             val round = AlarmStore.round(this, r.slot) + 1
             val a = AlarmStore.alarms(this).firstOrNull { it.slot == r.slot }
@@ -175,10 +202,11 @@ class RingService : Service() {
                 AlarmStore.addMissed(this, if (a != null) "${a.name}, ${timeOf(a)}" else r.title)
             } else {
                 AlarmStore.setRound(this, r.slot, round)
-                AlarmStore.setSnooze(this, r.slot, System.currentTimeMillis() + REST_MS)
+                again = System.currentTimeMillis() + REST_MS
             }
         }
-        finish()
+        AlarmStore.ended(this, r.slot, ringAgain = again)
+        nextOrFinish()
     }
 
     /** Posts the urgent alert while something rings and the Stop page isn't showing; otherwise removes it. */

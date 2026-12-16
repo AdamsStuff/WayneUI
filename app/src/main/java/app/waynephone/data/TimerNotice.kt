@@ -15,7 +15,8 @@ import app.waynephone.MainActivity
  */
 object TimerNotice {
     private const val CHANNEL = "timer"
-    private const val ID = 8
+    /** Not 7 or 8: those are [RingService]'s, which would take this one away. */
+    private const val ID = 9
     const val ACTION_STOP = "app.waynephone.action.TIMER_STOP"
     const val ACTION_ADD = "app.waynephone.action.TIMER_ADD"
     const val ACTION_RESUME = "app.waynephone.action.TIMER_RESUME"

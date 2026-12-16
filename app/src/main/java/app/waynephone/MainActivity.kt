@@ -70,6 +70,12 @@ class MainActivity : ComponentActivity() {
         setContent { Root(homePresses.intValue) }
     }
 
+    override fun onResume() {
+        super.onResume()
+        // Coming back here (after Stop on an alarm, say): don't let a second tap open a tile.
+        app.waynephone.ui.TapGuard.hold()
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         homePresses.intValue++
@@ -112,6 +118,7 @@ private fun Root(homePresses: Int) {
     }
 
     var screen by remember { mutableStateOf<Screen>(Screen.Home) }
+    remember(screen) { app.waynephone.ui.TapGuard.hold() }
     var tiles by remember { mutableStateOf(Prefs.tiles(context)) }
     var favorites by remember { mutableStateOf(Prefs.favorites(context)) }
     val phoneUi = remember { app.waynephone.ui.PhoneUiState() }
@@ -149,7 +156,9 @@ private fun Root(homePresses: Int) {
     var resumes by remember { mutableIntStateOf(0) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { resumes++ }
     LaunchedEffect(resumes, now, callLogChanges, missedSeen) {
-        loggedMissed = withContext(Dispatchers.IO) { Calls.newMissed(context, maxOf(missedSeen, Prefs.missedSeen(context)), Defaults.dialer(context)) }
+        loggedMissed = withContext(Dispatchers.IO) { 
+            Calls.unseen(Calls.newMissed(context, maxOf(missedSeen, Prefs.missedSeen(context)), Defaults.dialer(context)), Prefs.missedSeenFrom(context))
+        }
     }
     // Leaving for another app: next time, start from home (not a folder).
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { if (screen != Screen.Setup && screen != Screen.Help) screen = Screen.Home }
@@ -236,6 +245,9 @@ private fun Root(homePresses: Int) {
     }
 
     var taps by remember { mutableStateOf(listOf<Long>()) }
+    // Pressed Home while an alarm rings: home always shows the way back to its Stop button.
+    val ringing by app.waynephone.data.RingService.ringing.collectAsState()
+
     val onDateTap = {
         val t = System.currentTimeMillis()
         taps = (taps + t).filter { t - it < SECRET_WINDOW_MS }
@@ -246,7 +258,11 @@ private fun Root(homePresses: Int) {
     }
 
     val open: (Unread) -> Unit = { u ->
-        if (u.missedCall) markMissedSeen()
+        // Only this caller: anyone else who rang stays on home.
+        if (u.missedCall) {
+            Prefs.setMissedSeenFrom(context, u)
+            loggedMissed = Calls.unseen(loggedMissed, Prefs.missedSeenFrom(context))
+        }
         UnreadStore.opened(context, u)
         val sent = u.open?.let { AppLauncher.send(it) } ?: false
         if (!sent) AppLauncher.launch(context, if (u.voicemail) Defaults.dialer(context) else u.pkg)
@@ -310,6 +326,8 @@ private fun Root(homePresses: Int) {
                         onWeatherTap = weatherApp?.let { pkg -> { AppLauncher.launch(context, pkg); Unit } },
                         onDateTap = onDateTap,
                         alerts = alerts,
+                        ringing = ringing?.title,
+                        onRinging = { AppLauncher.start(context, Intent(context, RingActivity::class.java)) },
                         onAlertTap = {
                             when {
                                 needs.isNotEmpty() -> fixNeed(needs.first())

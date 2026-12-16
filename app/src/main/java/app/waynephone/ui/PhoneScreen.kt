@@ -263,6 +263,7 @@ private fun ContactsTab(
     if (contacts.isEmpty()) { Note("No contacts with phone numbers yet."); return }
     val byLetter = remember(contacts) { contacts.groupBy { Calls.letterOf(it.name) } }
     val letter = state.letter
+    remember(letter) { TapGuard.hold() }
     if (letter == null) {
         Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Heading("Tap the first letter of a name")

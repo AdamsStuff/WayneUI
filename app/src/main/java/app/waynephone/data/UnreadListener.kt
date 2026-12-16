@@ -101,7 +101,10 @@ object UnreadStore {
     /** Wayne opened this chat from home: forget kept items for it. */
     fun opened(c: Context, u: Unread) {
         load(c)
-        kept = kept.filter { !(it.pkg == u.pkg && it.from.equals(u.from, true) && it.missedCall == u.missedCall) }
+        val same = { it: Unread -> it.pkg == u.pkg && it.from.equals(u.from, true) && it.missedCall == u.missedCall }
+        kept = kept.filterNot(same)
+        // Called back or looked at: take that caller's notifications away, as the phone app may not.
+        if (u.missedCall) live.filter(same).forEach { UnreadListener.dismiss(it.key) }
         publish()
     }
 
@@ -131,13 +134,42 @@ object UnreadStore {
  * app clears its notification (usually once the chat is opened).
  */
 class UnreadListener : NotificationListenerService() {
+    companion object {
+        private var connected: UnreadListener? = null
+
+        fun dismiss(key: String) {
+            runCatching { connected?.cancelNotification(key) }
+        }
+
+        /** Gone without Wayne reading it: swiped away, or its app was updated, stopped or timed it out. */
+        internal fun unread(reason: Int) = reason in setOf(
+            REASON_CANCEL, REASON_CANCEL_ALL, REASON_GROUP_SUMMARY_CANCELED,
+            REASON_PACKAGE_CHANGED, REASON_USER_STOPPED, REASON_TIMEOUT, REASON_SNOOZED,
+        )
+
+        /**
+         * Who a missed call is from. Samsung's title is "Missed call" with the caller in the text;
+         * Google's phone app and WhatsApp can have them the other way round.
+         */
+        internal fun caller(title: String, text: String): String = when {
+            title.contains("missed", true) -> text.ifBlank { title }
+            text.isBlank() || text.contains("missed", true) -> title
+            else -> text
+        }
+    }
+
+    /** Each notification as last read, since Android strips the messages out of a removed one. */
+    private val read = HashMap<String, Unread?>()
 
     override fun onListenerConnected() {
+        connected = this
         UnreadStore.setConnected(true)
         refresh()
     }
 
     override fun onListenerDisconnected() {
+        connected = null
+        read.clear()
         UnreadStore.setConnected(false)
         UnreadStore.set(this, emptyList())
         ClockTimerStore.clear()
@@ -149,19 +181,15 @@ class UnreadListener : NotificationListenerService() {
 
     override fun onNotificationRemoved(sbn: StatusBarNotification?, rankingMap: RankingMap?, reason: Int) {
         if (sbn != null) {
-            when (reason) {
-                // Swiped away or "Clear": easy to do by accident, so keep it on home.
-                REASON_CANCEL, REASON_CANCEL_ALL, REASON_GROUP_SUMMARY_CANCELED ->
-                    parse(sbn)?.let { UnreadStore.keep(this, it) }
-                else -> UnreadStore.drop(this, sbn.key)
-            }
+            val u = if (sbn.key in read) read.remove(sbn.key) else parse(sbn)
+            if (unread(reason)) u?.let { UnreadStore.keep(this, it) } else UnreadStore.drop(this, sbn.key)
         }
         refresh()
     }
 
     private fun refresh() {
         val all = runCatching { activeNotifications }.getOrNull().orEmpty()
-        UnreadStore.set(this, all.mapNotNull { parse(it) })
+        UnreadStore.set(this, all.mapNotNull { n -> parse(n).also { read[n.key] = it } })
         ClockTimerStore.update(all.toList())
     }
 
@@ -173,8 +201,6 @@ class UnreadListener : NotificationListenerService() {
         if (n.flags and Notification.FLAG_FOREGROUND_SERVICE != 0) return null
 
         val extras = n.extras ?: return null
-        // Replied from the notification: the chat's newest line is ours, so nothing is waiting.
-        if (lastIsMine(extras)) return null
         val title = extras.getCharSequence(Notification.EXTRA_CONVERSATION_TITLE)?.toString()
             ?: extras.getCharSequence(Notification.EXTRA_TITLE)?.toString()
             ?: return null
@@ -187,6 +213,9 @@ class UnreadListener : NotificationListenerService() {
         val isPhoneService = sbn.packageName == Defaults.PHONE_SERVICE
         val missed = n.category == Notification.CATEGORY_MISSED_CALL ||
             (isDialer && (n.channelId?.contains("missed", true) == true || title.contains("missed", true)))
+        // Replied from the notification: the chat's newest line is ours, so nothing is waiting.
+        // (Not for missed calls: Google's phone app posts those as a chat with the caller as "self".)
+        if (!missed && lastIsMine(extras)) return null
         val voicemail = !missed && (isDialer || isPhoneService) && isVoicemail(n.channelId, title, text)
         // From the phone app (and Android's phone service), only missed calls and voicemail count
         // (not voicemail setup, call reminders, network notices, etc.).
@@ -195,9 +224,8 @@ class UnreadListener : NotificationListenerService() {
         return Unread(
             key = sbn.key,
             pkg = sbn.packageName,
-            // A missed call's title is "Missed call"; the caller is in the text.
             from = when {
-                missed -> text.ifBlank { title }
+                missed -> caller(title, text)
                 voicemail -> "Voicemail"
                 else -> cleanTitle(title)
             },

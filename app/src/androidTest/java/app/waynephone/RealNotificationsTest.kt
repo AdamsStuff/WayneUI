@@ -114,6 +114,28 @@ class RealNotificationsTest : WayneTest(listener = true) {
         }
     }
 
+    @Test
+    fun callingOneBackKeepsTheOtherMissedCaller() {
+        val call = PendingIntent.getBroadcast(ctx, 0, Intent(CALL_BACK).setPackage(ctx.packageName), PendingIntent.FLAG_IMMUTABLE)
+        fun missed(id: Int, title: String, text: String) = nm.notify(
+            id,
+            base().setCategory(Notification.CATEGORY_MISSED_CALL).setContentTitle(title).setContentText(text)
+                .addAction(Notification.Action.Builder(null as Icon?, "Call back", call).build()).build(),
+        )
+        missed(5, "Missed call", "Linda")
+        see("Linda", timeoutMs = 20_000)
+        Thread.sleep(1_100)
+        // The other way round, as Google's phone app does it.
+        missed(6, "Bob", "Missed call")
+        see("Bob", timeoutMs = 20_000)
+        tap(callButton, what = "the top Call button")
+        see("Call Bob?")
+        tap("Call")
+        pressHome()
+        see("Linda", timeoutMs = 10_000)
+        gone("Bob", timeoutMs = 10_000)
+    }
+
     private companion object {
         const val CHANNEL = "test-messages"
         const val CALL_BACK = "app.waynephone.test.CALL_BACK"

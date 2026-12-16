@@ -40,6 +40,15 @@ object Prefs {
         p(c).edit().putLong("missedSeen", at).apply()
     }
 
+    /** Callers dealt with one at a time (opened or called back) since [missedSeen]: caller to time. */
+    fun missedSeenFrom(c: Context): Map<String, Long> =
+        app.waynephone.data.Calls.decodeSeen(p(c).getStringSet("missedSeenFrom", null).orEmpty())
+
+    fun setMissedSeenFrom(c: Context, u: app.waynephone.data.Unread) {
+        val seen = missedSeenFrom(c).filterValues { it > missedSeen(c) } + (app.waynephone.data.Calls.callerKey(u) to System.currentTimeMillis())
+        p(c).edit().putStringSet("missedSeenFrom", app.waynephone.data.Calls.encodeSeen(seen)).apply()
+    }
+
     /** Apps whose notifications show as "new" on the home screen. */
     fun unreadApps(c: Context): Set<String> =
         p(c).getStringSet("unreadApps", null)?.toSet() ?: Defaults.unreadApps(c).also { saveUnreadApps(c, it) }

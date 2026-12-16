@@ -164,4 +164,24 @@ class NavigationTest : WayneTest() {
         { tap("Messaging"); see("Text messages") },
         { tapClock(); see("Alarms") },
     )
+
+    @Test
+    fun aDoubleTapDoesNotPressTheNextPage() {
+        assertHome()
+        Thread.sleep(app.waynephone.ui.TapGuard.leftMs())
+        val phone = device.findObject(By.text("Phone")).visibleCenter
+        // Two taps ~100 ms apart in the same spot, as a shaky finger does.
+        device.click(phone.x, phone.y)
+        Thread.sleep(100)
+        device.click(phone.x, phone.y)
+        see("Keypad")
+        Thread.sleep(700)
+        compose.waitForIdle()
+        // Still on the page the first tap opened (Favorites), nothing on it pressed.
+        assertTrue("guard is over", app.waynephone.ui.TapGuard.leftMs() == 0L)
+        assertTrue("on the Phone page", exists("Keypad"))
+        assertTrue("not on the keypad", !exists("5"))
+        pressBack()
+        assertHome()
+    }
 }

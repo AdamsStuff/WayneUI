@@ -108,6 +108,19 @@ object Calls {
         return out
     }
 
+    /** Who a missed call is from, for telling callers apart: the number when known, else the name. */
+    fun callerKey(u: Unread): String = lastDigits(u.number) ?: u.number?.takeIf { it.isNotBlank() } ?: u.from.lowercase()
+
+    fun encodeSeen(m: Map<String, Long>): Set<String> = m.map { (who, at) -> "$at|$who" }.toSet()
+    fun decodeSeen(s: Set<String>): Map<String, Long> = s.mapNotNull { e ->
+        e.substringBefore('|').toLongOrNull()?.let { e.substringAfter('|') to it }
+    }.toMap()
+
+    /** [missed] without the callers already dealt with; a newer call from one of them still shows. */
+    fun unseen(missed: List<Unread>, seen: Map<String, Long>): List<Unread> =
+        // By name too: the notification he tapped may have had no number, while the call log does.
+        missed.filter { it.time > maxOf(seen[callerKey(it)] ?: 0L, seen[it.from.lowercase()] ?: 0L) }
+
     /** Adds call-log missed calls that no missed-call notification already shows. */
     fun mergeMissed(fromNotifications: List<Unread>, fromLog: List<Unread>): List<Unread> {
         val shown = fromNotifications.filter { it.missedCall }

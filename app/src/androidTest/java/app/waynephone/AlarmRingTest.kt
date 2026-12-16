@@ -5,6 +5,7 @@ import androidx.test.uiautomator.Until
 import app.waynephone.data.AlarmDays
 import app.waynephone.data.AlarmHealth
 import app.waynephone.data.AlarmMath
+import app.waynephone.data.AlarmScheduler
 import app.waynephone.data.AlarmStore
 import app.waynephone.data.RingService
 import app.waynephone.data.WayneAlarm
@@ -56,6 +57,7 @@ class AlarmRingTest : WayneTest() {
         assertTrue("screen on", device.isScreenOn)
         // No banner over the Stop page: the ringing notification is on the quiet channel.
         assertTrue("no banner while Stop page shows: ${why()}", waitForUrgent(false))
+        Thread.sleep(app.waynephone.ui.TapGuard.leftMs())
         device.findObject(By.text("Stop")).click()
         run { val ok = device.wait(Until.gone(By.text("Snooze 10 min")), 10_000); assertTrue("after Stop: ${why()}", ok) }
         assertNull(RingService.ringing.value)
@@ -89,9 +91,76 @@ class AlarmRingTest : WayneTest() {
     fun snoozeRingsAgainInTenMinutes() {
         ringSoon()
         run { val ok = device.wait(Until.hasObject(By.text("Snooze 10 min")), 20_000); assertTrue("Stop page: ${why()}", ok) }
+        Thread.sleep(app.waynephone.ui.TapGuard.leftMs())
         device.findObject(By.text("Snooze 10 min")).click()
         run { val ok = device.wait(Until.gone(By.text("Stop")), 10_000); assertTrue("after Snooze: ${why()}", ok) }
         val left = AlarmStore.snoozeUntil(ctx, 0) - System.currentTimeMillis()
         assertTrue("snoozed for ~10 min, was $left ms", left in 9 * 60_000L..10 * 60_000L)
     }
+
+    private fun onMain(f: () -> Unit) = instrumentation.runOnMainSync(f)
+    private fun waitFor(what: String, ok: () -> Boolean) {
+        repeat(80) { if (ok()) return; Thread.sleep(250) }
+        throw AssertionError("$what: ${why()}")
+    }
+
+    @Test
+    fun aTimerDuringAnAlarmDoesNotLoseTheAlarm() {
+        ringSoon()
+        waitFor("alarm rings") { RingService.ringing.value?.slot == 0 }
+        AlarmStore.setTimer(ctx, System.currentTimeMillis() + 1_000)
+        waitFor("timer rings") { RingService.ringing.value?.slot == AlarmScheduler.TIMER }
+        onMain { RingService.stop(ctx) }
+        waitFor("the alarm comes back") { RingService.ringing.value?.slot == 0 }
+        onMain { RingService.stop(ctx) }
+        waitFor("all stopped") { RingService.ringing.value == null }
+        assertEquals(emptyList<Int>(), AlarmStore.ringingSlots(ctx))
+    }
+
+    @Test
+    fun anAlarmCutOffMidRingRingsAgain() {
+        AlarmStore.save(ctx, tablets)
+        // As left on disk by a crash or restart while it rang.
+        alarmPrefs().edit().putLong("ring0", System.currentTimeMillis() - 60_000).commit()
+        AlarmScheduler.scheduleAll(ctx)
+        waitFor("rings again") { RingService.ringing.value?.slot == 0 }
+        onMain { RingService.stop(ctx) }
+        waitFor("stopped") { RingService.ringing.value == null }
+    }
+
+    @Test
+    fun phoneOffAtAlarmTime() {
+        AlarmStore.save(ctx, tablets)
+        alarmPrefs().edit().putLong("next0", System.currentTimeMillis() - 3 * 60 * 60_000L).commit()
+        AlarmScheduler.scheduleAll(ctx)
+        assertEquals(listOf("Morning tablets, 8 AM"), AlarmStore.missed(ctx))
+        AlarmScheduler.scheduleAll(ctx)
+        assertEquals("only said once", 1, AlarmStore.missed(ctx).size)
+        // Off for a few minutes only: it rings late.
+        alarmPrefs().edit().putLong("next0", System.currentTimeMillis() - 5 * 60_000L).commit()
+        AlarmScheduler.scheduleAll(ctx)
+        waitFor("rings late") { RingService.ringing.value?.slot == 0 }
+        onMain { RingService.stop(ctx) }
+        waitFor("stopped") { RingService.ringing.value == null }
+    }
+
+    @Test
+    fun homeLeadsBackToTheStopPage() {
+        ringSoon()
+        assertTrue("Stop page: ${why()}", device.wait(Until.hasObject(By.text("Stop")), 20_000))
+        device.pressHome()
+        val card = By.text("Ringing. Tap here to stop it")
+        assertTrue("home shows it's ringing: ${why()}", device.wait(Until.hasObject(card), 10_000))
+        // He swipes the banner away.
+        assertTrue("banner up", waitForUrgent(true))
+        ctx.getSystemService(android.app.NotificationManager::class.java).cancel(8)
+        Thread.sleep(1_500)
+        device.findObject(card).click()
+        assertTrue("back on the Stop page: ${why()}", device.wait(Until.hasObject(By.text("Snooze 10 min")), 10_000))
+        Thread.sleep(700)
+        device.findObject(By.text("Stop")).click()
+        waitFor("stopped") { RingService.ringing.value == null }
+    }
+
+    private fun alarmPrefs() = ctx.createDeviceProtectedStorageContext().getSharedPreferences("alarms", android.content.Context.MODE_PRIVATE)
 }

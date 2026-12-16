@@ -1,10 +1,12 @@
 package app.waynephone
 
 import android.provider.CallLog
+import android.service.notification.NotificationListenerService
 import app.waynephone.data.Calls
 import app.waynephone.data.Contact
 import app.waynephone.data.Favorite
 import app.waynephone.data.Unread
+import app.waynephone.data.UnreadListener
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import java.time.LocalDateTime
@@ -63,5 +65,36 @@ class PhonePageTest {
         assertEquals(Calls.lastDigits("15551234567"), Calls.lastDigits("555-123-4567"))
         assertEquals(null, Calls.lastDigits("911"))
         assertEquals(null, Calls.lastDigits(null))
+    }
+
+    private fun missed(from: String, number: String?, at: Long) =
+        Unread("$from$at", "dialer", from, "", at, missedCall = true, open = null, number = number)
+
+    @Test fun callingOneBackKeepsTheOtherMissedCallers() {
+        val linda = missed("Linda", "+1 (410) 555-0101", 5)
+        val bob = missed("Bob", "4105550202", 6)
+        val seen = Calls.decodeSeen(Calls.encodeSeen(mapOf(Calls.callerKey(linda) to 10L)))
+        assertEquals(listOf(bob), Calls.unseen(listOf(linda, bob), seen))
+        // She rings again later: that's new.
+        val again = missed("Linda", "4105550101", 11)
+        assertEquals(listOf(again), Calls.unseen(listOf(linda, again), seen))
+        // Her notification had no number, the call log does.
+        assertEquals(emptyList<Unread>(), Calls.unseen(listOf(linda), mapOf(Calls.callerKey(missed("Linda", null, 5)) to 10L)))
+    }
+
+    @Test fun missedCallNamesTheCallerWhicheverWayRound() {
+        assertEquals("Linda", UnreadListener.caller("Missed call", "Linda"))
+        assertEquals("Linda", UnreadListener.caller("Linda", "Missed call"))
+        assertEquals("Linda", UnreadListener.caller("Linda", "Missed voice call"))
+        assertEquals("Linda", UnreadListener.caller("Linda", ""))
+        assertEquals("Missed call", UnreadListener.caller("Missed call", ""))
+    }
+
+    @Test fun anAppUpdateDoesNotLoseItsMessages() {
+        assertEquals(true, UnreadListener.unread(NotificationListenerService.REASON_PACKAGE_CHANGED))
+        assertEquals(true, UnreadListener.unread(NotificationListenerService.REASON_CANCEL))
+        // Read in the app, or opened from the shade.
+        assertEquals(false, UnreadListener.unread(NotificationListenerService.REASON_APP_CANCEL))
+        assertEquals(false, UnreadListener.unread(NotificationListenerService.REASON_CLICK))
     }
 }

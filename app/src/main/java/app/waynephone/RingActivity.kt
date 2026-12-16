@@ -78,8 +78,9 @@ class RingActivity : ComponentActivity() {
                 CompositionLocalProvider(LocalDensity provides Density(base.density * widthDp / DESIGN_WIDTH_DP, fontScale = 1f)) {
                     RingScreen(
                         r,
-                        onStop = { RingService.stop(this@RingActivity); finish() },
-                        onSnooze = { RingService.snooze(this@RingActivity); finish() },
+                        // The page closes itself (above) unless another alarm was waiting behind this one.
+                        onStop = { RingService.stop(this@RingActivity) },
+                        onSnooze = { RingService.snooze(this@RingActivity) },
                     )
                 }
             }
