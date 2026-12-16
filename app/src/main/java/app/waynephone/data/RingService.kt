@@ -214,6 +214,7 @@ class RingService : Service() {
         val nm = getSystemService(NotificationManager::class.java) ?: return
         val r = _ringing.value
         handler.removeCallbacks(clearAlert)
+        android.util.Log.i("WayneRing", "alert: ringing=${r != null} pages=$screens")
         if (r != null && !screenUp) {
             runCatching { nm.notify(ALERT, notification(r, urgent = true)) }
         } else {

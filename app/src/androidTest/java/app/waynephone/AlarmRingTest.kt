@@ -73,6 +73,9 @@ class AlarmRingTest : WayneTest() {
             if (nm.activeNotifications.any { it.notification.channelId == AlarmHealth.CHANNEL } == up) return true
             Thread.sleep(250)
         }
+        // What Android still holds, for the log.
+        val held = shell("dumpsys notification --noredact").lines().filter { "pkg=${ctx.packageName} " in it || "Enqueued" in it }
+        android.util.Log.w("WayneRing", "urgent alert should be up=$up; Android has:\n" + held.joinToString("\n") { it.trim().take(200) })
         return false
     }
 
