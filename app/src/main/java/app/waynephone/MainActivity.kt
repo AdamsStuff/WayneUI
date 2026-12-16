@@ -142,8 +142,16 @@ private fun Root(homePresses: Int) {
         missedSeen = t
         Prefs.setMissedSeen(context, t)
         loggedMissed = emptyList()
+        UnreadStore.sawCalls(context)
     }
     val allUnread = remember(notified, loggedMissed) { Calls.mergeMissed(notified, loggedMissed) }
+    // The phone app is about to mark every missed call as read in the call log (it does on any call,
+    // and when its list opens): hold on to the callers other than [u] that only came from there.
+    val holdOtherCallers = { u: Unread ->
+        Prefs.setMissedSeenFrom(context, u)
+        loggedMissed = Calls.unseen(loggedMissed, Prefs.missedSeenFrom(context))
+        Calls.unseen(allUnread.filter { it.key.startsWith("calllog|") }, Prefs.missedSeenFrom(context)).forEach { UnreadStore.keep(context, it) }
+    }
     var maxAgeHours by remember { mutableStateOf(Prefs.maxAgeHours(context)) }
     val unread = remember(allUnread, unreadApps, maxAgeHours, now / MINUTE) {
         val oldest = if (maxAgeHours > 0) now - maxAgeHours * 60 * MINUTE else 0L
@@ -156,7 +164,7 @@ private fun Root(homePresses: Int) {
     var resumes by remember { mutableIntStateOf(0) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { resumes++ }
     LaunchedEffect(resumes, now, callLogChanges, missedSeen) {
-        loggedMissed = withContext(Dispatchers.IO) { 
+        loggedMissed = withContext(Dispatchers.IO) {
             Calls.unseen(Calls.newMissed(context, maxOf(missedSeen, Prefs.missedSeen(context)), Defaults.dialer(context)), Prefs.missedSeenFrom(context))
         }
     }
@@ -259,10 +267,7 @@ private fun Root(homePresses: Int) {
 
     val open: (Unread) -> Unit = { u ->
         // Only this caller: anyone else who rang stays on home.
-        if (u.missedCall) {
-            Prefs.setMissedSeenFrom(context, u)
-            loggedMissed = Calls.unseen(loggedMissed, Prefs.missedSeenFrom(context))
-        }
+        if (u.missedCall) holdOtherCallers(u)
         UnreadStore.opened(context, u)
         val sent = u.open?.let { AppLauncher.send(it) } ?: false
         if (!sent) AppLauncher.launch(context, if (u.voicemail) Defaults.dialer(context) else u.pkg)
@@ -282,6 +287,7 @@ private fun Root(homePresses: Int) {
     // A missed call's Call button (home and See all): "Call …?" first, then ring.
     val onCallBack: (Unread) -> Unit = { u -> screen = Screen.ConfirmCall(u.from, u.number.orEmpty(), back = screen, missed = u) }
     fun ring(s: Screen.ConfirmCall) {
+        s.missed?.let(holdOtherCallers)
         if (s.missed != null) app.waynephone.ui.placeCallBack(context, s.missed) else Calls.call(context, s.number)
     }
 

@@ -101,16 +101,26 @@ object UnreadStore {
     /** Wayne opened this chat from home: forget kept items for it. */
     fun opened(c: Context, u: Unread) {
         load(c)
-        val same = { it: Unread -> it.pkg == u.pkg && it.from.equals(u.from, true) && it.missedCall == u.missedCall }
+        // A missed call kept from the call log can have another package than its notification.
+        val same = { it: Unread -> (it.pkg == u.pkg || u.missedCall) && it.from.equals(u.from, true) && it.missedCall == u.missedCall }
         kept = kept.filterNot(same)
         // Called back or looked at: take that caller's notifications away, as the phone app may not.
         if (u.missedCall) live.filter(same).forEach { UnreadListener.dismiss(it.key) }
         publish()
     }
 
+    /** Wayne opened the Phone page, with its list of recent calls. */
+    fun sawCalls(c: Context) {
+        load(c)
+        if (kept.none { it.missedCall }) return
+        kept = kept.filterNot { it.missedCall }
+        publish()
+    }
+
     /** Wayne opened this app from a tile or folder: he's seen what was waiting there. */
     fun openedApp(c: Context, pkg: String) {
         load(c)
+        if (app.waynephone.Defaults.isDialer(c, pkg)) app.waynephone.Prefs.setMissedSeen(c, System.currentTimeMillis())
         if (kept.none { it.pkg == pkg }) return
         kept = kept.filter { it.pkg != pkg }
         publish()
@@ -182,7 +192,12 @@ class UnreadListener : NotificationListenerService() {
     override fun onNotificationRemoved(sbn: StatusBarNotification?, rankingMap: RankingMap?, reason: Int) {
         if (sbn != null) {
             val u = if (sbn.key in read) read.remove(sbn.key) else parse(sbn)
-            if (unread(reason)) u?.let { UnreadStore.keep(this, it) } else UnreadStore.drop(this, sbn.key)
+            // The phone app clears every missed call as soon as any call is placed: keep the ones
+            // Wayne hasn't dealt with.
+            val cleared = reason == REASON_APP_CANCEL || reason == REASON_APP_CANCEL_ALL
+            val waiting = cleared && u != null && u.missedCall && app.waynephone.Defaults.isDialer(this, u.pkg) &&
+                Calls.waiting(u, app.waynephone.Prefs.missedSeen(this), app.waynephone.Prefs.missedSeenFrom(this))
+            if (unread(reason) || waiting) u?.let { UnreadStore.keep(this, it) } else UnreadStore.drop(this, sbn.key)
         }
         refresh()
     }
@@ -318,7 +333,7 @@ internal object KeptCodec {
             put(
                 org.json.JSONObject().put("key", u.key).put("pkg", u.pkg).put("from", u.from)
                     .put("text", u.text).put("time", u.time).put("missed", u.missedCall)
-                    .put("voicemail", u.voicemail),
+                    .put("voicemail", u.voicemail).put("number", u.number),
             )
         }
     }.toString()
@@ -329,7 +344,7 @@ internal object KeptCodec {
             val o = a.getJSONObject(i)
             Unread(
                 o.getString("key"), o.getString("pkg"), o.getString("from"), o.optString("text"), o.getLong("time"),
-                o.optBoolean("missed"), null, voicemail = o.optBoolean("voicemail"),
+                o.optBoolean("missed"), null, number = o.optString("number").ifBlank { null }, voicemail = o.optBoolean("voicemail"),
             )
         }
     }.getOrDefault(emptyList())

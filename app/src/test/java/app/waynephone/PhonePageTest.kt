@@ -97,4 +97,13 @@ class PhonePageTest {
         assertEquals(false, UnreadListener.unread(NotificationListenerService.REASON_APP_CANCEL))
         assertEquals(false, UnreadListener.unread(NotificationListenerService.REASON_CLICK))
     }
+
+    @Test fun theOtherCallersWaitWhenThePhoneAppClearsThemAll() {
+        val bob = missed("Bob", "4105550202", 6)
+        val lindaCalledBack = mapOf("4105550101" to 10L)
+        assertEquals(true, Calls.waiting(bob, missedSeen = 0, lindaCalledBack))
+        assertEquals(false, Calls.waiting(missed("Linda", "4105550101", 5), missedSeen = 0, lindaCalledBack))
+        // He has been on the Phone page since.
+        assertEquals(false, Calls.waiting(bob, missedSeen = 7, emptyMap()))
+    }
 }

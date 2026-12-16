@@ -121,6 +121,10 @@ object Calls {
         // By name too: the notification he tapped may have had no number, while the call log does.
         missed.filter { it.time > maxOf(seen[callerKey(it)] ?: 0L, seen[it.from.lowercase()] ?: 0L) }
 
+    /** Whether missed call [u] still needs Wayne: not seen on the Phone page, opened or called back since. */
+    fun waiting(u: Unread, missedSeen: Long, seen: Map<String, Long>): Boolean =
+        u.time > missedSeen && unseen(listOf(u), seen).isNotEmpty()
+
     /** Adds call-log missed calls that no missed-call notification already shows. */
     fun mergeMissed(fromNotifications: List<Unread>, fromLog: List<Unread>): List<Unread> {
         val shown = fromNotifications.filter { it.missedCall }
