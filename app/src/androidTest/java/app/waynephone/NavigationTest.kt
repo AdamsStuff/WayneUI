@@ -56,7 +56,7 @@ class NavigationTest : WayneTest() {
         tap("Restart")
         see("To restart:")
         // Settings opens the phone's own Settings app.
-        tap("All phone settings")
+        tap("All settings")
         intended(hasAction(Settings.ACTION_SETTINGS))
         see("Quick Settings")
         pressBack()

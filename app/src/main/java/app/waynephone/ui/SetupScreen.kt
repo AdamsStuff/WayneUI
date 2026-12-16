@@ -318,22 +318,24 @@ fun SetupScreen(
         item { Text("Top to bottom, two per row.", color = Palette.Muted, fontSize = 15.sp) }
         items(tiles, key = { it.id }) { t ->
             val i = tiles.indexOf(t)
-            Row(
-                Modifier.fillMaxWidth().background(Palette.Card, RoundedCornerShape(14.dp)).padding(start = 14.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(t.icon.vector(), contentDescription = null, tint = Palette.tile(t.color).mark, modifier = Modifier.size(26.dp))
-                Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                    Text(t.label, color = Palette.Text, fontSize = 19.sp, fontWeight = FontWeight.Bold)
-                    Text(describe(context, t), color = Palette.Muted, fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            // Buttons go under the name: beside it, the name broke mid-word at Wayne's big font.
+            Column(Modifier.fillMaxWidth().background(Palette.Card, RoundedCornerShape(14.dp)).padding(start = 14.dp, end = 4.dp, top = 10.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(t.icon.vector(), contentDescription = null, tint = Palette.tile(t.color).mark, modifier = Modifier.size(26.dp))
+                    Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                        Text(t.label, color = Palette.Text, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                        Text(describe(context, t), color = Palette.Muted, fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    }
                 }
-                IconButton(onClick = { onTiles(tiles.move(i, i - 1)) }, enabled = i > 0) {
-                    Icon(Icons.Outlined.ArrowUpward, contentDescription = "Move up", tint = if (i > 0) Palette.Soft else Palette.CardBorder)
+                Row(Modifier.align(Alignment.End), verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = { onTiles(tiles.move(i, i - 1)) }, enabled = i > 0) {
+                        Icon(Icons.Outlined.ArrowUpward, contentDescription = "Move up", tint = if (i > 0) Palette.Soft else Palette.CardBorder)
+                    }
+                    IconButton(onClick = { onTiles(tiles.move(i, i + 1)) }, enabled = i < tiles.lastIndex) {
+                        Icon(Icons.Outlined.ArrowDownward, contentDescription = "Move down", tint = if (i < tiles.lastIndex) Palette.Soft else Palette.CardBorder)
+                    }
+                    TextButton(onClick = { editing = t; editingIsNew = false }) { Text("Edit", color = Palette.Accent, fontSize = 16.sp, fontWeight = FontWeight.Bold) }
                 }
-                IconButton(onClick = { onTiles(tiles.move(i, i + 1)) }, enabled = i < tiles.lastIndex) {
-                    Icon(Icons.Outlined.ArrowDownward, contentDescription = "Move down", tint = if (i < tiles.lastIndex) Palette.Soft else Palette.CardBorder)
-                }
-                TextButton(onClick = { editing = t; editingIsNew = false }) { Text("Edit", color = Palette.Accent, fontSize = 16.sp, fontWeight = FontWeight.Bold) }
             }
         }
         item {
@@ -421,16 +423,7 @@ fun SetupScreen(
         }
         item { Section("Take them off home after") }
         item {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf(6 to "6 hours", 12 to "12 hours", 24 to "1 day", 0 to "Never").forEach { (h, label) ->
-                    val on = maxAgeHours == h
-                    OutlinedButton(
-                        onClick = { onMaxAgeHours(h) }, modifier = Modifier.weight(1f),
-                        colors = ButtonDefaults.outlinedButtonColors(containerColor = if (on) Palette.Accent else Palette.Bg),
-                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp, vertical = 8.dp),
-                    ) { Text(label, color = if (on) Palette.OnAccent else Palette.Text, fontSize = 14.sp, maxLines = 1) }
-                }
-            }
+            Choices(listOf(6 to "6 hours", 12 to "12 hours", 24 to "1 day", 0 to "Never"), maxAgeHours, onMaxAgeHours)
         }
         item {
             Text(
@@ -492,16 +485,7 @@ fun SetupScreen(
             }
             SetupPage.THEME -> {
         item {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Theme.entries.forEach { th ->
-                    val on = Palette.theme == th
-                    OutlinedButton(
-                        onClick = { Palette.theme = th; Prefs.setTheme(context, th) }, modifier = Modifier.weight(1f),
-                        colors = ButtonDefaults.outlinedButtonColors(containerColor = if (on) Palette.Accent else Palette.Bg),
-                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp, vertical = 8.dp),
-                    ) { Text(th.label, color = if (on) Palette.OnAccent else Palette.Text, fontSize = 14.sp, maxLines = 1) }
-                }
-            }
+            Choices(Theme.entries.map { it to it.label }, Palette.theme) { Palette.theme = it; Prefs.setTheme(context, it) }
         }
             }
         }
@@ -541,7 +525,27 @@ private fun PageTitle(title: String, onBack: () -> Unit) {
             Icon(Icons.AutoMirrored.Outlined.KeyboardArrowLeft, contentDescription = null, tint = Palette.Accent)
             Text("Settings", color = Palette.Accent, fontSize = 17.sp, fontWeight = FontWeight.Bold)
         }
-        Text(title, color = Palette.Text, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+        Text(title, color = Palette.Text, fontSize = 28.sp, lineHeight = 34.sp, fontWeight = FontWeight.Bold)
+    }
+}
+
+/** Pick-one buttons, two per row so the words fit at the biggest font. */
+@Composable
+private fun <T> Choices(options: List<Pair<T, String>>, selected: T, onPick: (T) -> Unit) {
+    Column {
+        options.chunked(2).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                row.forEach { (value, label) ->
+                    val on = value == selected
+                    OutlinedButton(
+                        onClick = { onPick(value) }, modifier = Modifier.weight(1f),
+                        colors = ButtonDefaults.outlinedButtonColors(containerColor = if (on) Palette.Accent else Palette.Bg),
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp, vertical = 8.dp),
+                    ) { Text(label, color = if (on) Palette.OnAccent else Palette.Text, fontSize = 14.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
+                }
+                if (row.size == 1) Spacer(Modifier.weight(1f))
+            }
+        }
     }
 }
 
@@ -575,10 +579,12 @@ private fun StatusRow(title: String, detail: String, ok: Boolean, action: String
         Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
             Text(title, color = Palette.Text, fontSize = 18.sp, fontWeight = FontWeight.Bold)
             Text(detail, color = Palette.Muted, fontSize = 14.sp)
-        }
-        if (!ok) {
-            Button(onClick = onAction, colors = ButtonDefaults.buttonColors(containerColor = Palette.Accent, contentColor = Palette.OnAccent)) {
-                Text(action, fontWeight = FontWeight.Bold)
+            // Under the text, not beside it, so the text keeps the full width.
+            if (!ok) {
+                Button(
+                    onClick = onAction, modifier = Modifier.padding(top = 8.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Palette.Accent, contentColor = Palette.OnAccent),
+                ) { Text(action, fontWeight = FontWeight.Bold) }
             }
         }
     }

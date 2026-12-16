@@ -100,7 +100,7 @@ fun HelpScreen() {
             // Problems the six tiles don't cover, each a wide row on top, only while they're wrong.
             needs.forEach { n ->
                 HelpTile(
-                    tile(Icons.Outlined.Lock, n.title, "Needs permission. Tap to allow", ok = false, action = null) { fixNeed(n) },
+                    tile(Icons.Outlined.Lock, n.title, "Tap to allow", ok = false, action = null) { fixNeed(n) },
                     Modifier.fillMaxWidth(), square = false,
                 )
             }
@@ -155,7 +155,7 @@ fun HelpScreen() {
                 tile(Icons.Outlined.RestartAlt, "Restart", "Fixes most issues", ok = true, action = null) {
                     if (!PhoneHelp.showPowerMenu()) restartSteps = !restartSteps
                 },
-                tile(Icons.Outlined.Settings, "Settings", "All phone settings", ok = true, action = null) {
+                tile(Icons.Outlined.Settings, "Settings", "All settings", ok = true, action = null) {
                     open(android.content.Intent(android.provider.Settings.ACTION_SETTINGS))
                 },
             )
