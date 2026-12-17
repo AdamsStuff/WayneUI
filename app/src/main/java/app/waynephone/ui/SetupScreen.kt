@@ -624,7 +624,7 @@ private fun StatusRow(title: String, detail: String, ok: Boolean, action: String
     }
 }
 
-/** Edits one tile: name, icon, colour, and the app (or a folder's apps) it opens. */
+/** Edits one tile: name, icon, color, and the app (or a folder's apps) it opens. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun TileEditor(tile: Tile, isNew: Boolean, onSave: (Tile) -> Unit, onDelete: () -> Unit, onCancel: () -> Unit) {
@@ -718,7 +718,7 @@ private fun TileEditor(tile: Tile, isNew: Boolean, onSave: (Tile) -> Unit, onDel
             }
         }
 
-        Text("Colour", color = Palette.Muted, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+        Text("Color", color = Palette.Muted, fontSize = 16.sp, fontWeight = FontWeight.Bold)
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             TileColor.entries.forEach { c ->
                 val colors = Palette.tile(c)

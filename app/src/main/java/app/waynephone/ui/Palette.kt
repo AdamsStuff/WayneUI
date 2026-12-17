@@ -20,8 +20,8 @@ enum class Theme(val label: String) {
 }
 
 /**
- * High contrast colours for the current [theme]. Every value reads the theme, so changing it
- * recolours the whole app. Yellow (or orange in Hi-fi) means "new, look here".
+ * High contrast colors for the current [theme]. Every value reads the theme, so changing it
+ * recolors the whole app. Yellow (or orange in Hi-fi) means "new, look here".
  */
 object Palette {
     var theme by mutableStateOf(Theme.CLASSIC)
@@ -33,7 +33,7 @@ object Palette {
         val ink: Color,
         /** The name on the tile. */
         val label: Color = Color.White,
-        /** This colour as a dot or picture on a dark card (avatars, Setup list). */
+        /** This color as a dot or picture on a dark card (avatars, Setup list). */
         val mark: Color = ink,
     )
 
@@ -93,7 +93,7 @@ object Palette {
         },
     )
 
-    /** Like an old radio: warm grey home with button-like tiles and a dark "display" for messages. */
+    /** Like an old radio: warm gray home with button-like tiles and a dark "display" for messages. */
     private val keyFill = Color(0xFFF2F0EB)
     private val keyLine = Color(0xFF8F8B82)
     private fun key(ink: Long, mark: Long) = TileColors(keyFill, keyLine, Color(ink), label = Color(0xFF151515), mark = Color(mark))
@@ -142,13 +142,13 @@ object Palette {
 
     /** Behind every screen but home. */
     val Ground get() = s.ground
-    /** Behind home, and the colours of what sits straight on it (clock, date, weather). */
+    /** Behind home, and the colors of what sits straight on it (clock, date, weather). */
     val HomeGround get() = s.homeGround
     val HomeText get() = s.homeText
     val HomeSoft get() = s.homeSoft
     val HomeIcon get() = s.homeIcon
 
-    /** Clock page: neutral panels like home's cards; colour only on titles and accents. */
+    /** Clock page: neutral panels like home's cards; color only on titles and accents. */
     private val panel get() = if (theme == Theme.CLASSIC) Color(0xFF161B22) else s.card
     val AlarmPanel get() = panel
     val AlarmPanelLine get() = s.cardBorder
@@ -158,7 +158,7 @@ object Palette {
 
     fun tile(c: TileColor) = s.tiles(c)
 
-    /** Avatar colour for a message, by app. */
+    /** Avatar color for a message, by app. */
     val WhatsApp = Color(0xFF25D366)
     val Sms = Color(0xFF6FB1FF)
     val Call = Color(0xFFFF8A65)

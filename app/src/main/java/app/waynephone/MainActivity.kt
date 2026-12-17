@@ -299,7 +299,7 @@ private fun Root(homePresses: Int) {
         app.waynephone.ui.placeCallBack(context, s.missed, done = goesOut)
     }
 
-    // Hi-fi's home is light grey, so the status and nav bar icons go dark there.
+    // Hi-fi's home is light gray, so the status and nav bar icons go dark there.
     val view = androidx.compose.ui.platform.LocalView.current
     val lightBars = Palette.theme == app.waynephone.ui.Theme.HIFI && screen == Screen.Home
     androidx.compose.runtime.SideEffect {
