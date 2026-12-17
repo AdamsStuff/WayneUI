@@ -341,13 +341,13 @@ private fun cleanName(s: String) = s.filterNot { it in "\u200E\u200F\u202A\u202B
 val LocalCallBack = androidx.compose.runtime.staticCompositionLocalOf<(Unread) -> Unit> { {} }
 
 /** After "Call …?": rings the number straight away when allowed, else the app's own call-back action. [done]: the call can go out, so this caller leaves home. */
-fun placeCallBack(context: android.content.Context, u: Unread, done: Boolean) {
+fun placeCallBack(context: android.content.Context, u: Unread, done: Boolean, whatsApp: Boolean = false) {
     if (done) {
         UnreadStore.opened(context, u)
         app.waynephone.Prefs.setMissedSeenFrom(context, u)
     }
     val number = u.number
-    if (number != null) app.waynephone.data.Calls.call(context, number)
+    if (number != null) app.waynephone.data.Calls.call(context, number, whatsApp)
     else u.callBack?.let { AppLauncher.send(it) }
 }
 

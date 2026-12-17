@@ -99,10 +99,11 @@ object Prefs {
         e.apply()
     }
 
-    /** On Wi-Fi, call people who have WhatsApp through WhatsApp instead of the phone network. */
-    fun whatsAppOnWifi(c: Context): Boolean = p(c).getBoolean("whatsAppOnWifi", true)
-    fun setWhatsAppOnWifi(c: Context, on: Boolean) {
-        p(c).edit().putBoolean("whatsAppOnWifi", on).apply()
+
+    /** Calls from numbers not in Contacts go to voicemail (see [app.waynephone.data.UnknownCallers]). Off at first. */
+    fun voicemailUnknown(c: Context): Boolean = p(c).getBoolean("voicemailUnknown", false)
+    fun setVoicemailUnknown(c: Context, on: Boolean) {
+        p(c).edit().putBoolean("voicemailUnknown", on).apply()
     }
 
     /** Weather for wherever the phone is, instead of the town in [place]. */

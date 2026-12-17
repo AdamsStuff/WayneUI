@@ -11,7 +11,7 @@ class BackupTest {
     private val tiles = TileCodec.encode(listOf(Tile("a", "Camera", TileKind.APP, listOf("cam"), TileIcon.CAMERA, TileColor.TEAL)))
     private val settings = mapOf(
         "tiles" to tiles, "favorites" to "[]", "unreadApps" to setOf("a", "b"),
-        "placeName" to "Town", "placeLat" to 39.25f, "whatsAppOnWifi" to false,
+        "placeName" to "Town", "placeLat" to 39.25f, "weatherHere" to false,
     )
     private val alarms = AlarmMath.encode(listOf(WayneAlarm(0, 8, 5, "Morning tablets", AlarmDays.EVERY_DAY, true)))
 
