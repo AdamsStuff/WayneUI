@@ -19,6 +19,7 @@ object Backup {
         "placeName" to JSONObject::getString,
         "placeLat" to { o, k -> o.getDouble(k).toFloat() },
         "placeLon" to { o, k -> o.getDouble(k).toFloat() },
+        "voicemailUnknown" to JSONObject::getBoolean,
         "weatherHere" to JSONObject::getBoolean,
         "maxAgeHours" to JSONObject::getInt,
         "weatherApp" to JSONObject::getString,

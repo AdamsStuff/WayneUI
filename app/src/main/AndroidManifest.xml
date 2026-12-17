@@ -126,6 +126,16 @@
             </intent-filter>
         </service>
 
+        <!-- "Send unknown callers to voicemail" (Setup, Phone page): asked about calls from numbers not in Contacts. -->
+        <service
+            android:name=".data.UnknownCallScreen"
+            android:exported="true"
+            android:permission="android.permission.BIND_SCREENING_SERVICE">
+            <intent-filter>
+                <action android:name="android.telecom.CallScreeningService" />
+            </intent-filter>
+        </service>
+
         <!-- The Quick Settings "Restart phone": opens the power menu. Turned on by family in Android settings. -->
         <service
             android:name=".data.RestartHelper"

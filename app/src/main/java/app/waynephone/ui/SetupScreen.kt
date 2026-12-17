@@ -156,6 +156,10 @@ fun SetupScreen(
     }
     val homeAsk = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { checks++ }
     val callsAsk = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { checks++ }
+    val screenAsk = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        if (app.waynephone.data.UnknownCallers.canScreen(context)) app.waynephone.Prefs.setVoicemailUnknown(context, true)
+        checks++
+    }
     val pickFavorite = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
         val f = r.data?.data?.let { Calls.picked(context, it) }
         if (f != null && favorites.size < Calls.MAX_FAVORITES) onFavorites(favorites + f)
@@ -231,7 +235,8 @@ fun SetupScreen(
             MenuRow("Home tiles", "${tiles.size} tiles: $names") { page = SetupPage.TILES }
         }
         item {
-            MenuRow("Phone page", "${favorites.size} people to call") { page = SetupPage.PHONE }
+            val vm = if (app.waynephone.Prefs.voicemailUnknown(context) && app.waynephone.data.UnknownCallers.canScreen(context)) " · Unknown callers to voicemail" else ""
+            MenuRow("Phone page", "${favorites.size} people to call$vm") { page = SetupPage.PHONE }
         }
         item {
             val apps = unreadApps.map { AppLauncher.label(context, it) }.distinct().sorted().joinToString(", ").ifEmpty { "No apps" }
@@ -397,6 +402,28 @@ fun SetupScreen(
                 enabled = favorites.size < Calls.MAX_FAVORITES,
                 modifier = Modifier.fillMaxWidth(),
             ) { Text(if (favorites.size < Calls.MAX_FAVORITES) "Add a person from Contacts" else "Full (${Calls.MAX_FAVORITES} people)", color = Palette.Text) }
+        }
+        item {
+            // Only on while WayneUI is still the phone's caller ID and spam app (family can change that in Android settings).
+            val voicemailUnknown = remember(checks) {
+                app.waynephone.Prefs.voicemailUnknown(context) && app.waynephone.data.UnknownCallers.canScreen(context)
+            }
+            Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Send unknown callers to voicemail", color = Palette.Text, fontSize = 17.sp)
+                    Text(
+                        if (voicemailUnknown) "Calls from numbers not in Contacts don't ring; they go to voicemail. Withheld numbers still ring."
+                        else "Off: every call rings. Turning it on makes WayneUI the phone's caller ID and spam app.",
+                        color = Palette.Muted, fontSize = 14.sp,
+                    )
+                }
+                Switch(checked = voicemailUnknown, onCheckedChange = { on ->
+                    val ask = if (on && !app.waynephone.data.UnknownCallers.canScreen(context)) app.waynephone.data.UnknownCallers.askToScreen(context) else null
+                    if (ask != null) runCatching { screenAsk.launch(ask) }
+                    else app.waynephone.Prefs.setVoicemailUnknown(context, on)
+                    checks++
+                })
+            }
         }
             }
             SetupPage.MESSAGES -> {

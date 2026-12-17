@@ -100,6 +100,12 @@ object Prefs {
     }
 
 
+    /** Calls from numbers not in Contacts go to voicemail (see [app.waynephone.data.UnknownCallers]). Off at first. */
+    fun voicemailUnknown(c: Context): Boolean = p(c).getBoolean("voicemailUnknown", false)
+    fun setVoicemailUnknown(c: Context, on: Boolean) {
+        p(c).edit().putBoolean("voicemailUnknown", on).apply()
+    }
+
     /** Weather for wherever the phone is, instead of the town in [place]. */
     fun weatherHere(c: Context): Boolean = p(c).getBoolean("weatherHere", false)
     fun setWeatherHere(c: Context, on: Boolean) {
