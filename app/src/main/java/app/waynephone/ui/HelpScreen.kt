@@ -181,7 +181,7 @@ private class HelpItem(
     val action: String?, val calmAction: Boolean, val onTap: () -> Unit,
 )
 
-/** [calmAction]: a grey button rather than a yellow "fix this" one (flashlight, restart). */
+/** [calmAction]: a gray button rather than a yellow "fix this" one (flashlight, restart). */
 private fun tile(
     icon: ImageVector, title: String, state: String, ok: Boolean, action: String?,
     calmAction: Boolean = false, onTap: () -> Unit,

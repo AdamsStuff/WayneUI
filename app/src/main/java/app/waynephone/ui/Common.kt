@@ -41,7 +41,7 @@ object TapGuard {
 
 /**
  * Tap only (no long-press or double-tap), with a firm buzz and a visible press, so every
- * tap is felt and seen. [pressed] colour replaces [fill] while a finger is down.
+ * tap is felt and seen. [pressed] color replaces [fill] while a finger is down.
  */
 fun Modifier.bigTap(
     shape: RoundedCornerShape,

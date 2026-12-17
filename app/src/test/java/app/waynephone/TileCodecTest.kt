@@ -21,7 +21,7 @@ class TileCodecTest {
         assertNull(TileCodec.decode("not json"))
     }
 
-    @Test fun unknownIconOrColourFallsBack() {
+    @Test fun unknownIconOrColorFallsBack() {
         val json = """[{"id":"x","label":"X","kind":"APP","packages":["a.b"],"icon":"ROCKET","color":"MAUVE"}]"""
         val t = TileCodec.decode(json)!!.single()
         assertEquals(TileIcon.APPS, t.icon)

@@ -59,7 +59,7 @@ import java.util.Locale
 private val CallGreen = Color(0xFF3DDC84)
 private val CallInk = Color(0xFF0E1116)
 
-/** Avatar colours, picked by name so a person keeps theirs. */
+/** Avatar colors, picked by name so a person keeps theirs. */
 private val avatarColors = listOf(TileColor.PINK, TileColor.BLUE, TileColor.ORANGE, TileColor.PURPLE, TileColor.TEAL, TileColor.GREEN)
 private fun avatarColor(name: String) = Palette.tile(avatarColors[Math.floorMod(name.hashCode(), avatarColors.size)]).mark
 
