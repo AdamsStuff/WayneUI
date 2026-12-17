@@ -165,7 +165,7 @@ object Calls {
      * On Wi-Fi, a person who has WhatsApp gets a WhatsApp call instead (see [whatsAppCall]).
      */
     fun call(c: Context, number: String) {
-        whatsAppCall(c, number)?.let { if (AppLauncher.start(c, it)) return }
+        whatsAppCall(c, number)?.let { if (startWhatsAppCall(c, it)) return }
         val uri = Uri.parse("tel:" + Uri.encode(number))
         if (canCall(c) && AppLauncher.start(c, Intent(Intent.ACTION_CALL, uri))) return
         AppLauncher.start(c, Intent(Intent.ACTION_DIAL, uri))
@@ -233,6 +233,15 @@ object Calls {
             }
         }.getOrNull()
     }
+
+    /**
+     * Starts it the way the Contacts app does: from our own activity, without NEW_TASK. With NEW_TASK
+     * Android just brings WhatsApp's open task to the front and the call screen never starts.
+     */
+    private fun startWhatsAppCall(c: Context, intent: Intent): Boolean = runCatching {
+        if (c is android.app.Activity) c.startActivity(intent) else c.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        true
+    }.getOrDefault(false)
 
     /** The last 10 digits, enough to match "+1 (555) 123-4567" with "5551234567"; null if too short to trust. */
     fun lastDigits(number: String?): String? =
