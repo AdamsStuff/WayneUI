@@ -6,7 +6,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.ConnectivityManager
-import android.net.NetworkCapabilities
 import android.net.Uri
 import android.provider.CallLog
 import android.provider.ContactsContract
@@ -162,10 +161,10 @@ object Calls {
 
     /**
      * Rings [number] straight away when allowed (Wayne already said yes), else opens the keypad with it filled in.
-     * On Wi-Fi, a person who has WhatsApp gets a WhatsApp call instead (see [whatsAppCall]).
+     * With [whatsApp] (Wayne picked "WhatsApp call"), a WhatsApp call instead, if that still works.
      */
-    fun call(c: Context, number: String) {
-        whatsAppCall(c, number)?.let { if (startWhatsAppCall(c, it)) return }
+    fun call(c: Context, number: String, whatsApp: Boolean = false) {
+        if (whatsApp) whatsAppCall(c, number)?.let { if (startWhatsAppCall(c, it)) return }
         val uri = Uri.parse("tel:" + Uri.encode(number))
         if (canCall(c) && AppLauncher.start(c, Intent(Intent.ACTION_CALL, uri))) return
         AppLauncher.start(c, Intent(Intent.ACTION_DIAL, uri))
@@ -189,10 +188,9 @@ object Calls {
     /**
      * Whether calling [u] back can get through right now. If not, the caller stays on home.
      */
-    fun canGoOut(c: Context, u: Unread): Boolean {
-        if (whatsAppCall(c, u.number.orEmpty()) != null) return true
-        // With no number to ring, WhatsApp and the like ring back over the internet.
-        if (u.number == null && !app.waynephone.Defaults.isDialer(c, u.pkg)) return c.getSystemService(ConnectivityManager::class.java)?.activeNetwork != null
+    fun canGoOut(c: Context, u: Unread, whatsApp: Boolean = false): Boolean {
+        // WhatsApp, and apps that ring back with no number, call over the internet.
+        if (whatsApp || u.number == null && !app.waynephone.Defaults.isDialer(c, u.pkg)) return c.getSystemService(ConnectivityManager::class.java)?.activeNetwork != null
         return inService
     }
 
@@ -200,20 +198,13 @@ object Calls {
     /** The "Voice call" row WhatsApp adds to each of its contacts in the address book. */
     private const val WA_VOICE = "vnd.android.cursor.item/vnd.com.whatsapp.voip.call"
 
-    /** On Wi-Fi that works (not just connected), as opposed to mobile data. */
-    fun onWifi(c: Context): Boolean = runCatching {
-        val cm = c.getSystemService(ConnectivityManager::class.java)
-        val caps = cm.getNetworkCapabilities(cm.activeNetwork) ?: return false
-        caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) && caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
-    }.getOrDefault(false)
-
     /**
-     * The intent that starts a WhatsApp voice call to [number], when the family left it on in Setup,
-     * the phone is on Wi-Fi and that number is on WhatsApp in the contacts. Null means a normal call.
+     * The intent that starts a WhatsApp voice call to [number], when that number is on WhatsApp in the
+     * contacts (then "Call …?" offers both). Null means phone calls only.
      * Not an official WhatsApp feature, so any failure just falls back to the phone.
      */
     fun whatsAppCall(c: Context, number: String): Intent? {
-        if (number.isBlank() || !app.waynephone.Prefs.whatsAppOnWifi(c) || !canReadContacts(c) || !onWifi(c)) return null
+        if (number.isBlank() || !canReadContacts(c)) return null
         val want = lastDigits(number) ?: return null
         return runCatching {
             c.contentResolver.query(
