@@ -388,9 +388,9 @@ private fun CallButton(text: String, modifier: Modifier, fontSize: Int, onTap: (
     }
 }
 
-/** "Call Linda?" before any call (Phone page and missed-call buttons), saying when it will go through WhatsApp. Back (navbar) goes home; Cancel goes back where it came from. */
+/** "Call Linda?" before any call (Phone page and missed-call buttons). Someone on WhatsApp gets "Phone call" and "WhatsApp call". Back (navbar) goes home; Cancel goes back where it came from. */
 @Composable
-fun ConfirmCallScreen(name: String, onCall: () -> Unit, onCancel: () -> Unit, viaWhatsApp: Boolean = false) {
+fun ConfirmCallScreen(name: String, onCall: () -> Unit, onCancel: () -> Unit, onWhatsApp: (() -> Unit)? = null) {
     Column(
         Modifier
             .fillMaxSize()
@@ -402,9 +402,12 @@ fun ConfirmCallScreen(name: String, onCall: () -> Unit, onCancel: () -> Unit, vi
     ) {
         Avatar(name, 140.dp)
         Text("Call $name?", color = Palette.Text, fontSize = 44.sp, lineHeight = 50.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
-        if (viaWhatsApp) Text("A WhatsApp call, over Wi-Fi", color = Palette.Soft, fontSize = 24.sp, textAlign = TextAlign.Center)
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            CallButton("Call", Modifier.fillMaxWidth().height(96.dp), fontSize = 32, onTap = onCall)
+            if (onWhatsApp == null) CallButton("Call", Modifier.fillMaxWidth().height(96.dp), fontSize = 32, onTap = onCall)
+            else {
+                CallButton("Phone call", Modifier.fillMaxWidth().height(96.dp), fontSize = 32, onTap = onCall)
+                CallButton("WhatsApp call", Modifier.fillMaxWidth().height(96.dp), fontSize = 32, onTap = onWhatsApp)
+            }
             Box(
                 Modifier.fillMaxWidth().height(84.dp).bigTap(RoundedCornerShape(22.dp), Palette.Card, border = Palette.CardBorder, onTap = onCancel),
                 contentAlignment = Alignment.Center,

@@ -231,8 +231,7 @@ fun SetupScreen(
             MenuRow("Home tiles", "${tiles.size} tiles: $names") { page = SetupPage.TILES }
         }
         item {
-            val wa = if (app.waynephone.Prefs.whatsAppOnWifi(context)) "WhatsApp on Wi-Fi" else "Normal calls only"
-            MenuRow("Phone page", "${favorites.size} people to call · $wa") { page = SetupPage.PHONE }
+            MenuRow("Phone page", "${favorites.size} people to call") { page = SetupPage.PHONE }
         }
         item {
             val apps = unreadApps.map { AppLauncher.label(context, it) }.distinct().sorted().joinToString(", ").ifEmpty { "No apps" }
@@ -398,21 +397,6 @@ fun SetupScreen(
                 enabled = favorites.size < Calls.MAX_FAVORITES,
                 modifier = Modifier.fillMaxWidth(),
             ) { Text(if (favorites.size < Calls.MAX_FAVORITES) "Add a person from Contacts" else "Full (${Calls.MAX_FAVORITES} people)", color = Palette.Text) }
-        }
-
-        item {
-            var waOnWifi by remember { mutableStateOf(app.waynephone.Prefs.whatsAppOnWifi(context)) }
-            Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("Call with WhatsApp on Wi-Fi", color = Palette.Text, fontSize = 17.sp)
-                    Text(
-                        if (waOnWifi) "On Wi-Fi, people who have WhatsApp get a WhatsApp call. Otherwise a normal phone call."
-                        else "Off: always a normal phone call.",
-                        color = Palette.Muted, fontSize = 14.sp,
-                    )
-                }
-                Switch(checked = waOnWifi, onCheckedChange = { waOnWifi = it; app.waynephone.Prefs.setWhatsAppOnWifi(context, it) })
-            }
         }
             }
             SetupPage.MESSAGES -> {
