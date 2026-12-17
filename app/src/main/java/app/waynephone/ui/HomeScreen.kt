@@ -193,14 +193,15 @@ private fun AllCaughtUp() {
         Modifier
             .fillMaxWidth()
             .background(Palette.Card, Round22)
-            .padding(horizontal = 18.dp, vertical = 16.dp),
+            .padding(horizontal = 16.dp, vertical = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        // Sized so the line fits on one row at the 400 dp design width (about 257 of 276 dp).
         Box(Modifier.size(40.dp).background(Palette.tile(app.waynephone.TileColor.GREEN).fill, CircleShape), contentAlignment = Alignment.Center) {
             Icon(Icons.Outlined.Check, contentDescription = null, tint = Palette.tile(app.waynephone.TileColor.GREEN).ink, modifier = Modifier.size(26.dp))
         }
-        Text("No new messages or calls", color = Palette.Soft, fontSize = 23.sp)
+        Text("No new messages or calls", color = Palette.Soft, fontSize = 22.sp)
     }
 }
 
