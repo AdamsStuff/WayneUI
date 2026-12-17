@@ -103,8 +103,6 @@ fun SetupScreen(
     weatherApp: String?,
     weatherHere: Boolean,
     onWeatherHere: (Boolean) -> Unit,
-    maxAgeHours: Int,
-    onMaxAgeHours: (Int) -> Unit,
     onWeatherApp: (String?) -> Unit,
     showCalendar: Boolean,
     onShowCalendar: (Boolean) -> Unit,
@@ -236,8 +234,7 @@ fun SetupScreen(
         }
         item {
             val apps = unreadApps.map { AppLauncher.label(context, it) }.distinct().sorted().joinToString(", ").ifEmpty { "No apps" }
-            val age = when (maxAgeHours) { 0 -> "never hidden"; 24 -> "hide after 1 day"; else -> "hide after $maxAgeHours hours" }
-            MenuRow("Message Notifications", "$apps · $age") { page = SetupPage.MESSAGES }
+            MenuRow("Message Notifications", apps) { page = SetupPage.MESSAGES }
         }
         item {
             val on = Watch.entries.filter { it in watch }
@@ -441,13 +438,9 @@ fun SetupScreen(
                 }
             }
         }
-        item { Section("Take them off home after") }
-        item {
-            Choices(listOf(6 to "6 hours", 12 to "12 hours", 24 to "1 day", 0 to "Never"), maxAgeHours, onMaxAgeHours)
-        }
         item {
             Text(
-                "Messages stay on home until opened, or until the app clears its notification. This also drops ones answered on another device.",
+                "Messages stay on home until opened, or until the app clears its notification.",
                 color = Palette.Muted, fontSize = 13.sp,
             )
         }

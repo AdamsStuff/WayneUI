@@ -157,12 +157,11 @@ private fun Root(homePresses: Int) {
         loggedMissed = Calls.unseen(loggedMissed, Prefs.missedSeenFrom(context))
         Calls.unseen(allUnread.filter { it.key.startsWith("calllog|") }, Prefs.missedSeenFrom(context)).forEach { UnreadStore.keep(context, it) }
     }
-    var maxAgeHours by remember { mutableStateOf(Prefs.maxAgeHours(context)) }
-    val unread = remember(allUnread, unreadApps, maxAgeHours, now / MINUTE) {
-        val oldest = if (maxAgeHours > 0) now - maxAgeHours * 60 * MINUTE else 0L
+    // New items stay on home until handled, however old (Adam, 2026-12-17).
+    val unread = remember(allUnread, unreadApps) {
         // Voicemail from Android's phone service counts whenever the phone app does.
         val calls = unreadApps.any { Defaults.isDialer(context, it) }
-        allUnread.filter { (it.pkg in unreadApps || (it.voicemail && calls)) && it.time >= oldest }
+        allUnread.filter { (it.pkg in unreadApps || (it.voicemail && calls)) }
     }
 
     // Calendar: on every return to home and every 5 minutes.
@@ -442,8 +441,6 @@ private fun Root(homePresses: Int) {
                             weatherAt = 0L
                             weatherHere = on
                         },
-                        maxAgeHours = maxAgeHours,
-                        onMaxAgeHours = { maxAgeHours = it; Prefs.setMaxAgeHours(context, it) },
                         showCalendar = showCalendar,
                         onShowCalendar = { showCalendar = it; Prefs.setShowCalendar(context, it) },
                         watch = watch,

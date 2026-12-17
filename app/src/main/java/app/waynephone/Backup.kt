@@ -21,7 +21,6 @@ object Backup {
         "placeLon" to { o, k -> o.getDouble(k).toFloat() },
         "whatsAppOnWifi" to JSONObject::getBoolean,
         "weatherHere" to JSONObject::getBoolean,
-        "maxAgeHours" to JSONObject::getInt,
         "weatherApp" to JSONObject::getString,
         "watch" to ::strings,
         "watchKnown" to ::strings,
