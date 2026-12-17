@@ -291,15 +291,15 @@ private fun Root(homePresses: Int) {
 
     // A missed call's Call button (home and See all): "Call …?" first, then ring.
     val onCallBack: (Unread) -> Unit = { u -> screen = Screen.ConfirmCall(u.from, u.number.orEmpty(), back = screen, missed = u) }
-    fun ring(s: Screen.ConfirmCall) {
-        if (s.missed == null) return Calls.call(context, s.number)
+    fun ring(s: Screen.ConfirmCall, whatsApp: Boolean = false) {
+        if (s.missed == null) return Calls.call(context, s.number, whatsApp)
         // No signal: the phone app says so, and the caller stays on home to try again.
-        val goesOut = Calls.canGoOut(context, s.missed)
+        val goesOut = Calls.canGoOut(context, s.missed, whatsApp)
         holdOtherCallers(s.missed.takeIf { goesOut })
-        app.waynephone.ui.placeCallBack(context, s.missed, done = goesOut)
+        app.waynephone.ui.placeCallBack(context, s.missed, done = goesOut, whatsApp = whatsApp)
     }
 
-    // Hi-fi's home is light grey, so the status and nav bar icons go dark there.
+    // Hi-fi's home is light gray, so the status and nav bar icons go dark there.
     val view = androidx.compose.ui.platform.LocalView.current
     val lightBars = Palette.theme == app.waynephone.ui.Theme.HIFI && screen == Screen.Home
     androidx.compose.runtime.SideEffect {
@@ -391,17 +391,17 @@ private fun Root(homePresses: Int) {
                     val askCall = androidx.activity.compose.rememberLauncherForActivityResult(
                         androidx.activity.result.contract.ActivityResultContracts.RequestPermission(),
                     ) { ring(s) }
-                    // On Wi-Fi, someone with WhatsApp gets a WhatsApp call (no phone permission needed); else the phone.
-                    val viaWhatsApp = remember(s) { Calls.whatsAppCall(context, s.number) != null }
+                    // Someone on WhatsApp: Wayne picks a phone call or a WhatsApp call (that one needs no phone permission).
+                    val hasWhatsApp = remember(s) { Calls.whatsAppCall(context, s.number) != null }
                     ConfirmCallScreen(
                         name = s.name,
                         onCall = {
                             // A missed call with no number (e.g. WhatsApp) rings through that app; no phone permission needed.
-                            if (Calls.canCall(context) || s.number.isEmpty() || viaWhatsApp) ring(s)
+                            if (Calls.canCall(context) || s.number.isEmpty()) ring(s)
                             else askCall.launch(android.Manifest.permission.CALL_PHONE)
                         },
                         onCancel = { screen = s.back },
-                        viaWhatsApp = viaWhatsApp,
+                        onWhatsApp = if (hasWhatsApp) ({ ring(s, whatsApp = true) }) else null,
                     )
                 }
                 Screen.AllApps -> CompositionLocalProvider(LocalDensity provides wayneDensity) {

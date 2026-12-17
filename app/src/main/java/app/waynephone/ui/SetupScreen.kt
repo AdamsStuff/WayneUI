@@ -235,9 +235,8 @@ fun SetupScreen(
             MenuRow("Home tiles", "${tiles.size} tiles: $names") { page = SetupPage.TILES }
         }
         item {
-            val wa = if (app.waynephone.Prefs.whatsAppOnWifi(context)) "WhatsApp on Wi-Fi" else "Normal calls only"
             val vm = if (app.waynephone.Prefs.voicemailUnknown(context) && app.waynephone.data.UnknownCallers.canScreen(context)) " · Unknown callers to voicemail" else ""
-            MenuRow("Phone page", "${favorites.size} people to call · $wa$vm") { page = SetupPage.PHONE }
+            MenuRow("Phone page", "${favorites.size} people to call$vm") { page = SetupPage.PHONE }
         }
         item {
             val apps = unreadApps.map { AppLauncher.label(context, it) }.distinct().sorted().joinToString(", ").ifEmpty { "No apps" }
@@ -403,21 +402,6 @@ fun SetupScreen(
                 enabled = favorites.size < Calls.MAX_FAVORITES,
                 modifier = Modifier.fillMaxWidth(),
             ) { Text(if (favorites.size < Calls.MAX_FAVORITES) "Add a person from Contacts" else "Full (${Calls.MAX_FAVORITES} people)", color = Palette.Text) }
-        }
-
-        item {
-            var waOnWifi by remember { mutableStateOf(app.waynephone.Prefs.whatsAppOnWifi(context)) }
-            Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("Call with WhatsApp on Wi-Fi", color = Palette.Text, fontSize = 17.sp)
-                    Text(
-                        if (waOnWifi) "On Wi-Fi, people who have WhatsApp get a WhatsApp call. Otherwise a normal phone call."
-                        else "Off: always a normal phone call.",
-                        color = Palette.Muted, fontSize = 14.sp,
-                    )
-                }
-                Switch(checked = waOnWifi, onCheckedChange = { waOnWifi = it; app.waynephone.Prefs.setWhatsAppOnWifi(context, it) })
-            }
         }
         item {
             // Only on while WayneUI is still the phone's caller ID and spam app (family can change that in Android settings).
@@ -651,7 +635,7 @@ private fun StatusRow(title: String, detail: String, ok: Boolean, action: String
     }
 }
 
-/** Edits one tile: name, icon, colour, and the app (or a folder's apps) it opens. */
+/** Edits one tile: name, icon, color, and the app (or a folder's apps) it opens. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun TileEditor(tile: Tile, isNew: Boolean, onSave: (Tile) -> Unit, onDelete: () -> Unit, onCancel: () -> Unit) {
@@ -745,7 +729,7 @@ private fun TileEditor(tile: Tile, isNew: Boolean, onSave: (Tile) -> Unit, onDel
             }
         }
 
-        Text("Colour", color = Palette.Muted, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+        Text("Color", color = Palette.Muted, fontSize = 16.sp, fontWeight = FontWeight.Bold)
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             TileColor.entries.forEach { c ->
                 val colors = Palette.tile(c)

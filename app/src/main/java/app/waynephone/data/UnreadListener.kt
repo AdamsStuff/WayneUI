@@ -27,7 +27,7 @@ data class Unread(
     val open: PendingIntent?,
     /** A missed call's own "Call back" button, when the phone app offers one. */
     val callBack: PendingIntent? = null,
-    /** A missed call's number, when the notification says it (for dialling without [callBack]). */
+    /** A missed call's number, when the notification says it (for dialing without [callBack]). */
     val number: String? = null,
     /** A new voicemail, posted by the phone app or Android's own phone service. */
     val voicemail: Boolean = false,
