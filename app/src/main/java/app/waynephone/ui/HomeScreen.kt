@@ -132,7 +132,9 @@ fun HomeScreen(
         if (groups.isEmpty()) {
             if (canSeeMessages) AllCaughtUp()
             // Nothing new: the calendar gets the room instead.
-            if (!events.isNullOrEmpty()) ComingUp(now, zone, events.take(if (alerts.isEmpty() && ringing == null) 3 else 2), onEvent)
+            // 3 events fit unless a warning (or the ringing card) takes their room: ~150 dp spare for the third.
+            val quietEvents = if ((alerts.isEmpty() && ringing == null) || budget >= 150.dp) 3 else 2
+            if (!events.isNullOrEmpty()) ComingUp(now, zone, events.take(quietEvents), onEvent)
         } else {
             // As many people as fit (see maxRows), then "See all".
             NewCard(now, zone, groups, unread.size, maxRows, onUnread, onSeeAll)

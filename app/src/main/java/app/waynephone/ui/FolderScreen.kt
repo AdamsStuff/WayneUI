@@ -113,11 +113,12 @@ private fun AppCell(pkg: String, mine: List<Unread>, onApp: (String) -> Unit, mo
     Column(
         modifier
             .bigTap(RoundedCornerShape(22.dp), Palette.Card, border = if (mine.isNotEmpty()) Palette.Accent else Palette.CardBorder) { onApp(pkg) }
-            .padding(10.dp),
+            .padding(horizontal = 10.dp, vertical = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
+        verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
     ) {
-        AppIcon(pkg, 56.dp)
+        // Sized so a two-line name ("Text messages") fits in the shortest cell (~120 dp).
+        AppIcon(pkg, 48.dp)
         Text(label, color = Palette.Text, fontSize = 22.sp, lineHeight = 26.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
         if (mine.isNotEmpty()) Text("${mine.size} new", color = Palette.Accent, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1)
     }
