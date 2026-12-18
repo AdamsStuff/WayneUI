@@ -258,7 +258,9 @@ class AuditTour : WayneTest() {
             Prefs.setWatch(ctx, setOf(Watch.WIFI, Watch.RINGER))
             shell("svc wifi disable")
             ctx.getSystemService(android.media.AudioManager::class.java).ringerMode = android.media.AudioManager.RINGER_MODE_VIBRATE
-            device.pressHome(); compose.waitForIdle()
+            // Home reads which settings to watch when it starts.
+            compose.activityRule.scenario.recreate()
+            compose.waitForIdle()
             // The home warnings are re-checked every 3 seconds.
             Thread.sleep(4_000)
             shot("home-alerts")
@@ -296,9 +298,11 @@ class AuditTour : WayneTest() {
             see("Done")
             shotsWhileScrolling("setup")
         }
-        stop("setup-edit-tile") {
+        stop("setup-home-tiles") {
             tapDate(7)
             see("Done")
+            tap("Home tiles")
+            shot("setup-home-tiles")
             tap(hasText("Edit") and hasClickAction(), 1, "Edit (Phone tile)")
             shot("setup-edit-tile")
             pressBack()

@@ -93,8 +93,16 @@ fun HelpScreen() {
         verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
     ) {
         Text("Quick Settings", color = Palette.Text, fontSize = 40.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 6.dp))
+        val scroll = rememberScrollState()
+        // The restart steps open below the tiles, off screen: bring them into view (Wayne doesn't swipe).
+        LaunchedEffect(restartSteps) {
+            if (restartSteps) {
+                kotlinx.coroutines.delay(100) // the card's height first
+                scroll.animateScrollTo(scroll.maxValue)
+            }
+        }
         Column(
-            Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
+            Modifier.weight(1f, fill = false).verticalScroll(scroll),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             // Problems the six tiles don't cover, each a wide row on top, only while they're wrong.

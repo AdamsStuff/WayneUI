@@ -350,7 +350,8 @@ private fun FavoriteCell(f: Favorite, modifier: Modifier, onTap: () -> Unit) {
         verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
     ) {
         Avatar(f.name, 56.dp)
-        Text(f.name, color = Palette.Text, fontSize = 24.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+        // Two lines, so "Mike Jennings" or "Dr. Patel's office" isn't cut short.
+        Text(f.name, color = Palette.Text, fontSize = 24.sp, lineHeight = 28.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
     }
 }
 
