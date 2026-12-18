@@ -97,7 +97,7 @@ fun HelpScreen() {
         // The restart steps open below the tiles, off screen: bring them into view (Wayne doesn't swipe).
         LaunchedEffect(restartSteps) {
             if (restartSteps) {
-                kotlinx.coroutines.delay(100) // the card's height first
+                androidx.compose.runtime.withFrameNanos { } // the card laid out first
                 scroll.animateScrollTo(scroll.maxValue)
             }
         }
