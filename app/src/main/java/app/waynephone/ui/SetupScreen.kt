@@ -409,7 +409,7 @@ fun SetupScreen(
                 Column(Modifier.weight(1f)) {
                     Text("Send unknown callers to voicemail", color = Palette.Text, fontSize = 17.sp)
                     Text(
-                        if (voicemailUnknown) "Calls from numbers not in Contacts don't ring; they go to voicemail. Withheld numbers, and numbers he called in the last 30 days, still ring."
+                        if (voicemailUnknown) "Calls from numbers not in Contacts don't ring; they go to voicemail. Withheld numbers still ring."
                         else "Off: every call rings. Turning it on makes WayneUI the phone's caller ID and spam app.",
                         color = Palette.Muted, fontSize = 14.sp,
                     )
@@ -420,6 +420,23 @@ fun SetupScreen(
                     else app.waynephone.Prefs.setVoicemailUnknown(context, on)
                     checks++
                 })
+            }
+            if (voicemailUnknown) {
+                val ringCalled = remember(checks) { app.waynephone.Prefs.ringCalledLately(context) }
+                Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Let numbers he called ring", color = Palette.Text, fontSize = 17.sp)
+                        Text(
+                            if (ringCalled) "A number he called in the last 30 days (a pharmacy or doctor's office calling back) still rings."
+                            else "Off: every number not in Contacts goes to voicemail, even ones he called.",
+                            color = Palette.Muted, fontSize = 14.sp,
+                        )
+                    }
+                    Switch(checked = ringCalled, onCheckedChange = { on ->
+                        app.waynephone.Prefs.setRingCalledLately(context, on)
+                        checks++
+                    })
+                }
             }
         }
             }

@@ -74,7 +74,7 @@ class UnknownCallScreen : CallScreeningService() {
             val number = details.handle?.schemeSpecificPart
             val on = app.waynephone.Prefs.voicemailUnknown(this)
             val known = if (on && incoming && !number.isNullOrBlank()) UnknownCallers.inContacts(this, number) else null
-            val calledLately = known == false && UnknownCallers.calledBefore(number.orEmpty(), UnknownCallers.calledOut(this))
+            val calledLately = known == false && app.waynephone.Prefs.ringCalledLately(this) && UnknownCallers.calledBefore(number.orEmpty(), UnknownCallers.calledOut(this))
             if (UnknownCallers.sendToVoicemail(on, incoming, number, known, calledLately)) {
                 CallResponse.Builder()
                     .setDisallowCall(true)

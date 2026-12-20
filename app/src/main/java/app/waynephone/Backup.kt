@@ -20,6 +20,7 @@ object Backup {
         "placeLat" to { o, k -> o.getDouble(k).toFloat() },
         "placeLon" to { o, k -> o.getDouble(k).toFloat() },
         "voicemailUnknown" to JSONObject::getBoolean,
+        "ringCalledLately" to JSONObject::getBoolean,
         "weatherHere" to JSONObject::getBoolean,
         "weatherApp" to JSONObject::getString,
         "watch" to ::strings,
