@@ -111,11 +111,11 @@ class NewMessagesTest : WayneTest() {
     }
 
     @Test
-    fun oldMessagesAreHidden() {
-        // Older than a day (the default in Home Screen Configuration).
+    fun oldMessagesStayUntilHandled() {
+        // New items stay on home however old they are, until Wayne deals with them (no age limit since #17).
         arrive(message("Linda", "Last week's news", minutesAgo = 26 * 60))
-        see("No new messages or calls")
-        assertTrue(!exists("Linda"))
+        see("Linda")
+        assertTrue(!exists("No new messages or calls"))
     }
 
     @Test
