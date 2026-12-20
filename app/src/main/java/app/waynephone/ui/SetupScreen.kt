@@ -421,6 +421,23 @@ fun SetupScreen(
                     checks++
                 })
             }
+            if (voicemailUnknown) {
+                val ringCalled = remember(checks) { app.waynephone.Prefs.ringCalledLately(context) }
+                Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Let numbers he called ring", color = Palette.Text, fontSize = 17.sp)
+                        Text(
+                            if (ringCalled) "A number he called in the last 30 days (a pharmacy or doctor's office calling back) still rings."
+                            else "Off: every number not in Contacts goes to voicemail, even ones he called.",
+                            color = Palette.Muted, fontSize = 14.sp,
+                        )
+                    }
+                    Switch(checked = ringCalled, onCheckedChange = { on ->
+                        app.waynephone.Prefs.setRingCalledLately(context, on)
+                        checks++
+                    })
+                }
+            }
         }
             }
             SetupPage.MESSAGES -> {

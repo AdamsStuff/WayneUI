@@ -210,7 +210,14 @@ class UnreadListener : NotificationListenerService() {
         ClockTimerStore.update(all.toList())
     }
 
-    private fun parse(sbn: StatusBarNotification): Unread? {
+    /**
+     * Never throws: another app's odd notification (extras that won't unparcel, say) must not crash
+     * WayneUI, which would take the home screen and a ringing alarm down with it.
+     */
+    private fun parse(sbn: StatusBarNotification): Unread? = runCatching { parseOrThrow(sbn) }
+        .onFailure { android.util.Log.w("WayneUnread", "skipped ${sbn.packageName}", it) }.getOrNull()
+
+    private fun parseOrThrow(sbn: StatusBarNotification): Unread? {
         val n = sbn.notification ?: return null
         // Group summaries ("3 messages from 2 chats") and ongoing ones (a call in progress) aren't messages.
         if (n.flags and Notification.FLAG_GROUP_SUMMARY != 0) return null

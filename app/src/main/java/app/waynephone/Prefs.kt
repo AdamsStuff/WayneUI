@@ -106,6 +106,12 @@ object Prefs {
         p(c).edit().putBoolean("voicemailUnknown", on).apply()
     }
 
+    /** With [voicemailUnknown] on, numbers Wayne called in the last 30 days still ring. On at first. */
+    fun ringCalledLately(c: Context): Boolean = p(c).getBoolean("ringCalledLately", true)
+    fun setRingCalledLately(c: Context, on: Boolean) {
+        p(c).edit().putBoolean("ringCalledLately", on).apply()
+    }
+
     /** Weather for wherever the phone is, instead of the town in [place]. */
     fun weatherHere(c: Context): Boolean = p(c).getBoolean("weatherHere", false)
     fun setWeatherHere(c: Context, on: Boolean) {
