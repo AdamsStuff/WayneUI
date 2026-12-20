@@ -1,5 +1,6 @@
 package app.waynephone
 
+import app.waynephone.data.UnknownCallers.calledBefore
 import app.waynephone.data.UnknownCallers.sendToVoicemail
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -24,5 +25,19 @@ class UnknownCallersTest {
 
     @Test fun wayneCallingOutIsNeverStopped() {
         assertFalse(sendToVoicemail(on = true, incoming = false, number = "+15551234567", inContacts = false))
+    }
+
+    @Test fun aNumberWayneCalledLatelyRings() {
+        // He rang the pharmacy (not in Contacts); it calls back.
+        assertFalse(sendToVoicemail(on = true, incoming = true, number = "+15551234567", inContacts = false, calledLately = true))
+    }
+
+    @Test fun calledBeforeMatchesHoweverTheNumberIsWritten() {
+        assertTrue(calledBefore("+1 (555) 123-4567", listOf("5551234567")))
+        assertTrue(calledBefore("5551234567", listOf("+15551234567")))
+        assertFalse(calledBefore("+15559999999", listOf("+15551234567")))
+        assertFalse(calledBefore("+15551234567", emptyList()))
+        // Too short to trust (a short code): no match.
+        assertFalse(calledBefore("12345", listOf("12345")))
     }
 }

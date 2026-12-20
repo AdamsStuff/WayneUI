@@ -451,6 +451,9 @@ class AlarmReceiver : BroadcastReceiver() {
 /** Android forgets alarms on a restart; a clock or time zone change or an update can move them. */
 class AlarmRestore : BroadcastReceiver() {
     override fun onReceive(c: Context, intent: Intent) {
+        // Android resets each app's time zone on its own schedule, which can be after this arrives:
+        // read the new one now, or the alarms would be worked out in the old zone.
+        if (intent.action == Intent.ACTION_TIMEZONE_CHANGED) java.util.TimeZone.setDefault(null)
         AlarmScheduler.scheduleAll(c)
     }
 }
