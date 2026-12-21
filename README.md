@@ -25,12 +25,12 @@ messages and missed calls shown front and center so they don't get lost in the n
   screen" there opens Android's Home app choice if WayneUI ever misbehaves.
 
 Kotlin + Jetpack Compose, minSdk 31. Built from the plumbing of
-[HomeLauncher](https://github.com/atj013/HomeLauncher).
+[HomeLauncher](https://github.com/AdamsStuff/HomeLauncher).
 
 ## Getting the APK
 
 GitHub Actions builds a release APK on every push to `main`. The newest one is always at
-https://github.com/atj013/WayneUI/releases/latest/download/WayneUI.apk (it's also attached to each
+https://github.com/AdamsStuff/WayneUI/releases/latest/download/WayneUI.apk (it's also attached to each
 run under **Actions → Build APK** as **WayneUI-apk**). Push a tag such as `v1` to also publish it as
 a GitHub Release.
 

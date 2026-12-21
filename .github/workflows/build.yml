@@ -62,7 +62,7 @@ jobs:
         run: gh release create "$GITHUB_REF_NAME" WayneUI-*.apk --title "$GITHUB_REF_NAME" --generate-notes
 
       # Every main build also replaces the "latest" release, so the newest APK is always at
-      # https://github.com/atj013/WayneUI/releases/latest/download/WayneUI.apk (no sign-in needed).
+      # https://github.com/AdamsStuff/WayneUI/releases/latest/download/WayneUI.apk (no sign-in needed).
       - name: Publish latest
         if: github.ref == 'refs/heads/main'
         env:

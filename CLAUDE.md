@@ -26,6 +26,13 @@ calls and texts. The #1 job: he must not miss texts or calls.
 - Unit tests: `./gradlew :app:testDebugUnitTest`
 - APK: GitHub Actions builds one on every push to `main` (see README).
 
+## CI (Dec 2026)
+- Repo lives at github.com/AdamsStuff/WayneUI (old atj013 links redirect); use AdamsStuff URLs.
+- WayneUI is public, so its workflows stay on `ubuntu-latest`: fork PRs must never run on the
+  self-hosted runner. (Adam's private repos use `runs-on: [self-hosted, thebrain]` for Linux jobs.)
+- Container images, if any, go to ghcr.io/adamsstuff/<name>.
+- Keep Actions usage minimal: no scheduled or extra workflows without asking Adam.
+
 ## Rules
 - Commit to `main`. No leftover branches or PRs.
 - Never commit the release keystore or its passwords.
