@@ -67,6 +67,7 @@ class MainActivity : ComponentActivity() {
         // Wayne's alarms: make sure Android has them (cheap, and covers anything that dropped them).
         app.waynephone.data.AlarmHealth.ensureChannel(this)
         app.waynephone.data.AlarmScheduler.scheduleAll(this)
+        app.waynephone.data.UnreadStore.start(this)
         setContent { Root(homePresses.intValue) }
     }
 
@@ -348,8 +349,8 @@ private fun Root(homePresses: Int) {
                                 else -> { screen = Screen.Help }
                             }
                         },
-                        // Without notification access "No new messages" would be a false all-clear.
-                        canSeeMessages = app.waynephone.data.Need.MESSAGES !in needs,
+                        // Without notification access, or with WhatsApp's notifications off, "No new messages" would be a false all-clear.
+                        canSeeMessages = app.waynephone.data.Need.MESSAGES !in needs && app.waynephone.data.Need.APP_NOTIFICATIONS !in needs,
                     )
                 }
                 is Screen.Folder -> CompositionLocalProvider(LocalDensity provides wayneDensity) {

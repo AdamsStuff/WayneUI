@@ -36,6 +36,11 @@ fun rememberNeedFixer(onDone: () -> Unit = {}): (Need) -> Unit {
             if (!AppLauncher.start(context, UnreadStore.accessSettings(context))) {
                 AppLauncher.start(context, Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
             }
+        } else if (need == Need.APP_NOTIFICATIONS) {
+            // That app's own notification page, with the switch on top.
+            Needs.silenced(context)?.let {
+                AppLauncher.start(context, Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, it))
+            }
         } else {
             asked.value = Needs.permissions(need)
             ask.launch(asked.value)

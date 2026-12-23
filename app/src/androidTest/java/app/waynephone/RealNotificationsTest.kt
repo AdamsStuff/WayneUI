@@ -81,6 +81,51 @@ class RealNotificationsTest : WayneTest(listener = true) {
         assertTrue(!exists("Are you coming Sunday?"))
     }
 
+    /** Android 15+ hands over a text with a sign-in code like this: no sender, and blank names all round. */
+    @Test
+    fun aMessageWithItsSenderHiddenStillShows() {
+        assertHome()
+        val nobody = Person.Builder().setName("").build()
+        nm.notify(
+            7,
+            base().setContentTitle("Messages")
+                .setStyle(Notification.MessagingStyle(nobody).addMessage(Notification.MessagingStyle.Message("Hidden text", System.currentTimeMillis(), nobody)))
+                .build(),
+        )
+        see("Hidden text", timeoutMs = 20_000)
+    }
+
+    @Test
+    fun aGroupSummaryShowsOnlyWhenNothingIsUnderIt() {
+        assertHome()
+        fun grouped(id: Int, title: String, text: String, summary: Boolean) =
+            nm.notify(id, base().setContentTitle(title).setContentText(text).setGroup("chats").setGroupSummary(summary).build())
+        grouped(8, "Family", "Dinner at six", summary = true)
+        see("Dinner at six", timeoutMs = 20_000)
+        grouped(9, "Linda", "See you there", summary = false)
+        see("See you there", timeoutMs = 20_000)
+        gone("Dinner at six", timeoutMs = 10_000)
+        see("1 NEW")
+    }
+
+    /** As in a restart: Android drops the notification while WayneUI isn't there to see why. */
+    @Test
+    fun aMessageStaysWhenItsNotificationIsLostUnseen() {
+        assertHome()
+        postMessage(10, "Call me when you can" to linda)
+        see("Call me when you can", timeoutMs = 20_000)
+        val listener = "${ctx.packageName}/${ctx.packageName}.data.UnreadListener"
+        shell("cmd notification disallow_listener $listener")
+        Thread.sleep(2_000)
+        nm.cancel(10)
+        see("Call me when you can")
+        shell("cmd notification allow_listener $listener")
+        // Another message proves the listener is back; the first one is still there.
+        postMessage(11, "Bring the photos" to Person.Builder().setName("Bob").setKey("bob").build())
+        see("Bring the photos", timeoutMs = 20_000)
+        see("Call me when you can")
+    }
+
     @Test
     fun aMissedCallShowsWithItsOwnCallBackButton() {
         val pressed = CountDownLatch(1)

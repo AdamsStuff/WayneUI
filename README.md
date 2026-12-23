@@ -16,7 +16,8 @@ messages and missed calls shown front and center so they don't get lost in the n
   allowed to (Wi-Fi, data, airplane mode). Also Restart (opens the power menu when the Quick Settings helper is on, otherwise shows the button steps) and Settings.
   Do Not Disturb shows as a yellow row when it's on. Wayne opens it from the Settings tile.
 - **Home alerts:** a line under the clock when something will make him miss calls or messages:
-  WayneUI lost notification access or another permission (tapping asks for it again), Do Not
+  WayneUI lost notification access or another permission (tapping asks for it again), WhatsApp's or
+  another message app's own notifications are off, Do Not
   Disturb, ringer, Wi-Fi, data or airplane mode, or an alarm problem. Family picks which in
   Home Screen Configuration.
 - **Voicemail** shows with new messages and missed calls.
