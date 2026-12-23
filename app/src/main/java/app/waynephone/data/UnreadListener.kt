@@ -71,12 +71,54 @@ object UnreadStore {
         kept = KeptCodec.decode(prefs?.getString("kept", null))
             // The notification's own call-back button didn't survive the restart, so the row needs a number.
             .map { u -> if (u.missedCall && u.number == null) u.copy(number = Calls.numberOf(c, u)) else u }
+        // What was showing when the phone restarted (or WayneUI was closed): Android forgets every
+        // notification in a restart, and the apps don't all post theirs again.
+        live = KeptCodec.decode(prefs?.getString("live", null))
+        keepLive(c)
+    }
+
+    /** Shows what was waiting before a restart, without waiting for the listener to connect. */
+    fun start(c: Context) {
+        if (loaded) return
+        load(c)
+        publish()
+    }
+
+    /** For tests: as on a new phone. */
+    internal fun reset(c: Context) {
+        load(c)
+        live = emptyList()
+        kept = emptyList()
+        publish()
+    }
+
+    /**
+     * Nobody is watching the shade: hold on to what was in it, since it could go without us knowing.
+     * When the listener is back, an item still in the shade takes its kept copy's place.
+     */
+    private fun keepLive(c: Context) {
+        kept = keepAll(kept, live.filter { u ->
+            counts(c, u) && (!u.missedCall || Calls.waiting(u, app.waynephone.Prefs.missedSeen(c), app.waynephone.Prefs.missedSeenFrom(c)))
+        })
+        live = emptyList()
+    }
+
+    /** Whether family chose this item's app to show as new on home. */
+    private fun counts(c: Context, u: Unread) = app.waynephone.Prefs.unreadApps(c).let { apps ->
+        u.pkg in apps || (u.voicemail && apps.any { app.waynephone.Defaults.isDialer(c, it) })
+    }
+
+    /** The listener was disconnected. */
+    internal fun lost(c: Context) {
+        load(c)
+        keepLive(c)
+        publish()
     }
 
     private fun publish() {
         val liveKeys = live.map { it.key }.toSet()
         _items.value = (live + kept.filter { it.key !in liveKeys }).sortedByDescending { it.time }
-        prefs?.edit()?.putString("kept", KeptCodec.encode(kept))?.apply()
+        prefs?.edit()?.putString("kept", KeptCodec.encode(kept))?.putString("live", KeptCodec.encode(live))?.apply()
     }
 
     internal fun set(c: Context, list: List<Unread>) {
@@ -149,15 +191,39 @@ class UnreadListener : NotificationListenerService() {
     companion object {
         private var connected: UnreadListener? = null
 
+        /** Being taken away by WayneUI itself, once dealt with (so not to be kept). */
+        private val dismissing = HashSet<String>()
+
         fun dismiss(key: String) {
-            runCatching { connected?.cancelNotification(key) }
+            val l = connected ?: return
+            dismissing += key
+            runCatching { l.cancelNotification(key) }
         }
 
-        /** Gone without Wayne reading it: swiped away, or its app was updated, stopped or timed it out. */
+        /**
+         * Gone without Wayne reading it: swiped away, cleared by another app that sees notifications,
+         * or its app was updated, stopped, timed it out or had its notifications turned off.
+         */
         internal fun unread(reason: Int) = reason in setOf(
             REASON_CANCEL, REASON_CANCEL_ALL, REASON_GROUP_SUMMARY_CANCELED,
             REASON_PACKAGE_CHANGED, REASON_USER_STOPPED, REASON_TIMEOUT, REASON_SNOOZED,
+            REASON_PACKAGE_BANNED, REASON_CHANNEL_BANNED, REASON_CHANNEL_REMOVED,
+            REASON_LISTENER_CANCEL, REASON_LISTENER_CANCEL_ALL, REASON_ASSISTANT_CANCEL, REASON_LOCKDOWN,
         )
+
+        /** Whether a sender's name is the phone owner's. Blank names (see [redactedText]) say nothing. */
+        internal fun sameName(self: String?, sender: String?) = !self.isNullOrBlank() && self == sender
+
+        /**
+         * Android 15+ hides texts that look like they hold a sign-in code from apps like this one,
+         * and puts this line in their place (null on older versions).
+         */
+        private val redactedText: String? by lazy {
+            runCatching {
+                val r = android.content.res.Resources.getSystem()
+                r.getString(r.getIdentifier("redacted_notification_message", "string", "android"))
+            }.getOrNull()
+        }
 
         /**
          * Who a missed call is from. Samsung's title is "Missed call" with the caller in the text;
@@ -173,6 +239,9 @@ class UnreadListener : NotificationListenerService() {
     /** Each notification as last read, since Android strips the messages out of a removed one. */
     private val read = HashMap<String, Unread?>()
 
+    /** Groups that have had a message of their own: their summary only repeats those. */
+    private val withMessages = HashSet<String>()
+
     override fun onListenerConnected() {
         connected = this
         UnreadStore.setConnected(true)
@@ -182,13 +251,18 @@ class UnreadListener : NotificationListenerService() {
     override fun onListenerDisconnected() {
         connected = null
         read.clear()
+        withMessages.clear()
         UnreadStore.setConnected(false)
-        UnreadStore.set(this, emptyList())
+        UnreadStore.lost(this)
         ClockTimerStore.clear()
         requestRebind(ComponentName(this, UnreadListener::class.java))
     }
 
-    override fun onNotificationPosted(sbn: StatusBarNotification?) = refresh()
+    override fun onNotificationPosted(sbn: StatusBarNotification?) {
+        // Something new under a key WayneUI took away before: that one isn't dealt with yet.
+        sbn?.let { dismissing.remove(it.key) }
+        refresh()
+    }
     override fun onNotificationRemoved(sbn: StatusBarNotification?) = refresh()
 
     override fun onNotificationRemoved(sbn: StatusBarNotification?, rankingMap: RankingMap?, reason: Int) {
@@ -199,16 +273,22 @@ class UnreadListener : NotificationListenerService() {
             val cleared = reason == REASON_APP_CANCEL || reason == REASON_APP_CANCEL_ALL
             val waiting = cleared && u != null && u.missedCall && app.waynephone.Defaults.isDialer(this, u.pkg) &&
                 Calls.waiting(u, app.waynephone.Prefs.missedSeen(this), app.waynephone.Prefs.missedSeenFrom(this))
-            if (unread(reason) || waiting) u?.let { UnreadStore.keep(this, it) } else UnreadStore.drop(this, sbn.key)
+            val ours = dismissing.remove(sbn.key)
+            if (!ours && (unread(reason) || waiting)) u?.let { UnreadStore.keep(this, it) } else UnreadStore.drop(this, sbn.key)
         }
         refresh()
     }
 
     private fun refresh() {
-        val all = runCatching { activeNotifications }.getOrNull().orEmpty()
+        // Android couldn't hand them over just now: keep showing what was there, not "No new messages".
+        val all = runCatching { activeNotifications }.getOrNull() ?: return
+        withMessages.retainAll(all.map { it.groupKey }.toSet())
+        withMessages += all.filterNot { isSummary(it) }.map { it.groupKey }
         UnreadStore.set(this, all.mapNotNull { n -> parse(n).also { read[n.key] = it } })
         ClockTimerStore.update(all.toList())
     }
+
+    private fun isSummary(sbn: StatusBarNotification) = sbn.notification.flags and Notification.FLAG_GROUP_SUMMARY != 0
 
     /**
      * Never throws: another app's odd notification (extras that won't unparcel, say) must not crash
@@ -220,18 +300,22 @@ class UnreadListener : NotificationListenerService() {
     private fun parseOrThrow(sbn: StatusBarNotification): Unread? {
         val n = sbn.notification ?: return null
         // Group summaries ("3 messages from 2 chats") and ongoing ones (a call in progress) aren't messages.
-        if (n.flags and Notification.FLAG_GROUP_SUMMARY != 0) return null
+        // But a summary with nothing under it is the only sign of a new message. (Not for the phone
+        // app's: the call log has each missed call, so its "2 missed calls" would show them twice.)
+        if (isSummary(sbn) && (sbn.groupKey in withMessages || Defaults.isDialer(this, sbn.packageName))) return null
         if (n.flags and Notification.FLAG_ONGOING_EVENT != 0) return null
         if (n.flags and Notification.FLAG_FOREGROUND_SERVICE != 0) return null
 
         val extras = n.extras ?: return null
-        val title = extras.getCharSequence(Notification.EXTRA_CONVERSATION_TITLE)?.toString()
+        val title = extras.getCharSequence(Notification.EXTRA_CONVERSATION_TITLE)?.toString()?.takeIf { it.isNotBlank() }
             ?: extras.getCharSequence(Notification.EXTRA_TITLE)?.toString()
-            ?: return null
+            ?: ""
         val text = lastMessage(extras)
             ?: extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString()
             ?: extras.getCharSequence(Notification.EXTRA_TEXT)?.toString()
             ?: ""
+        if (title.isBlank() && text.isBlank()) return null
+        val hidden = text.isNotBlank() && text == redactedText
 
         val isDialer = Defaults.isDialer(this, sbn.packageName)
         val isPhoneService = sbn.packageName == Defaults.PHONE_SERVICE
@@ -251,6 +335,8 @@ class UnreadListener : NotificationListenerService() {
             from = when {
                 missed -> caller(title, text)
                 voicemail -> "Voicemail"
+                // Android hid who it's from, or the app didn't say: name the app instead.
+                hidden || title.isBlank() -> app.waynephone.AppLauncher.label(this, sbn.packageName)
                 else -> cleanTitle(title)
             },
             text = when {
@@ -258,6 +344,7 @@ class UnreadListener : NotificationListenerService() {
                 // "Voicemail from Linda", or the service's own line ("1 new voicemail").
                 voicemail -> title.takeUnless { it.equals("voicemail", true) || it.equals("new voicemail", true) }
                     ?: text.ifBlank { "New voicemail" }
+                hidden -> "New message. Tap to read it."
                 else -> text
             },
             time = n.`when`.takeIf { it > 0 } ?: sbn.postTime,
@@ -306,7 +393,7 @@ class UnreadListener : NotificationListenerService() {
             if (person.uri != null && person.uri == self.uri) return true
         }
         val name = person?.name?.toString() ?: sender
-        return selfName != null && name == selfName
+        return sameName(selfName, name)
     }
 
     /** The caller's number: from the notification's person ("tel:…"), or text that is a number. */
@@ -334,6 +421,12 @@ fun groupUnread(items: List<Unread>): List<UnreadGroup> =
         .values
         .map { list -> UnreadGroup(list.maxBy { it.time }, list.size) }
         .sortedByDescending { it.latest.time }
+
+/** [kept] with [more] added; the newer copy wins when both have the same notification. */
+internal fun keepAll(kept: List<Unread>, more: List<Unread>): List<Unread> {
+    val keys = more.map { it.key }.toSet()
+    return kept.filter { it.key !in keys } + more
+}
 
 /** Kept items on disk (the open action can't be saved; the app opens instead). */
 internal object KeptCodec {

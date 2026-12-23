@@ -65,7 +65,7 @@ abstract class WayneTest(
             // Skip the first-open permission requests (they'd cover the screen with system dialogs).
             Prefs.setAskedPermissions(ctx)
             configure(ctx)
-            instrumentation.runOnMainSync { UnreadStore.set(ctx, emptyList()) }
+            instrumentation.runOnMainSync { UnreadStore.reset(ctx) }
             normalRinger()
         }
     }
