@@ -1,9 +1,13 @@
 package app.waynephone
 
 import android.media.AudioManager
+import app.waynephone.data.AlertOpens
+import app.waynephone.data.HomeAlert
+import app.waynephone.data.Need
 import app.waynephone.data.PhoneStatus
 import app.waynephone.data.Watch
 import app.waynephone.data.alerts
+import app.waynephone.data.homeAlerts
 import app.waynephone.data.raisedVolume
 import app.waynephone.data.tooQuiet
 import app.waynephone.data.volumeLow
@@ -82,4 +86,14 @@ class AlertsTest {
         emptyList<String>(),
         fine.copy(wifiOn = false).alerts(all - Watch.WIFI),
     )
+
+    @Test fun aMissedAlarmComesFirstOnHome() {
+        val out = homeAlerts(listOf("Morning tablets, Fri 8 AM"), listOf(Need.CALLS), alarmsMayNotRing = true, phone = listOf("Wi-Fi is off"))
+        assertEquals(
+            listOf("Missed: Morning tablets, Fri 8 AM", "Calls need permission again", "Alarms may not ring", "Wi-Fi is off"),
+            out.map { it.text },
+        )
+        assertEquals(listOf(AlertOpens.CLOCK, AlertOpens.NEED, AlertOpens.CLOCK, AlertOpens.SETTINGS), out.map { it.opens })
+        assertEquals(emptyList<HomeAlert>(), homeAlerts(emptyList(), emptyList(), alarmsMayNotRing = false, phone = emptyList()))
+    }
 }

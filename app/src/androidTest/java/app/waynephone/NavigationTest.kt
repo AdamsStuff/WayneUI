@@ -158,6 +158,26 @@ class NavigationTest : WayneTest() {
         see("No alarms set")
     }
 
+    @Test
+    fun aMissedAlarmStaysUntilOk() {
+        tapClock()
+        see("No alarms set")
+        // Missed while the page is open.
+        instrumentation.runOnMainSync {
+            app.waynephone.data.AlarmStore.addMissed(ctx, "Morning tablets", java.time.LocalDate.now(), "8 AM")
+        }
+        see("Missed alarm")
+        see("Morning tablets, today 8 AM")
+        pressBack()
+        // Looking didn't clear it, and home's line leads back to it.
+        tap("Missed: Morning tablets, today 8 AM")
+        see("Missed alarm")
+        tap("OK")
+        gone("Missed alarm")
+        see("No alarms set")
+        assertTrue(app.waynephone.data.AlarmStore.missed(ctx).isEmpty())
+    }
+
     /** Ways into each Wayne screen from home. */
     private val screens: List<() -> Unit> = listOf(
         { tap("Settings"); see("Quick Settings") },

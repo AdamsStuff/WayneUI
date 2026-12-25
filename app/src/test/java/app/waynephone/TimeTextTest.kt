@@ -32,6 +32,16 @@ class TimeTextTest {
         assertEquals("Nov 2", TimeText.agoShort(now, at(2026, 11, 2, 8), zone))
     }
 
+    @Test fun missedDay() {
+        val today = LocalDate.of(2026, 11, 27)
+        assertEquals("today 8 AM", TimeText.missed(today, "8 AM", today))
+        assertEquals("Thu 8 AM", TimeText.missed(today.minusDays(1), "8 AM", today))
+        assertEquals("Sat 8 AM", TimeText.missed(today.minusDays(6), "8 AM", today))
+        // A week later the day name alone would read as today.
+        assertEquals("Nov 20 8 AM", TimeText.missed(today.minusDays(7), "8 AM", today))
+        assertEquals("today", TimeText.missed(today, "", today))
+    }
+
     @Test fun eventLabels() {
         assertEquals("Today 11 PM", TimeText.event(at(2026, 11, 27, 23), false, now, zone))
         assertEquals("Tomorrow 2 PM", TimeText.event(at(2026, 11, 28, 14), false, now, zone))

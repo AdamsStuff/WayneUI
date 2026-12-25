@@ -137,9 +137,10 @@ class AlarmRingTest : WayneTest() {
     @Test
     fun phoneOffAtAlarmTime() {
         AlarmStore.save(ctx, tablets)
-        alarmPrefs().edit().putLong("next0", System.currentTimeMillis() - 3 * 60 * 60_000L).commit()
+        val due = ZonedDateTime.now().minusHours(3)
+        alarmPrefs().edit().putLong("next0", due.toInstant().toEpochMilli()).commit()
         AlarmScheduler.scheduleAll(ctx)
-        assertEquals(listOf("Morning tablets, 8 AM"), AlarmStore.missed(ctx))
+        assertEquals(listOf(AlarmMath.missedLine("Morning tablets", AlarmMath.dayOf(tablets, due), "8 AM")), AlarmStore.missed(ctx))
         AlarmScheduler.scheduleAll(ctx)
         assertEquals("only said once", 1, AlarmStore.missed(ctx).size)
         // Off for a few minutes only: it rings late.

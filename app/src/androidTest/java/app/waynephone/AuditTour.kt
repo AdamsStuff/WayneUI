@@ -245,6 +245,16 @@ class AuditTour : WayneTest() {
             tap("Start 10 min timer")
             shot("clock-timer-started")
         }
+        stop("clock-missed") {
+            // The fullest this page gets: three alarms and more missed than it lists at once.
+            AlarmStore.save(ctx, WayneAlarm(2, 12, 0, "Midday tablets", AlarmDays.EVERY_DAY, true))
+            val today = java.time.LocalDate.now()
+            for (d in 4L downTo 0L) AlarmStore.addMissed(ctx, "Morning tablets", today.minusDays(d), "10:30 AM")
+            tapClock()
+            shot("clock-missed")
+            AlarmStore.clearMissed(ctx, AlarmStore.missed(ctx))
+            AlarmStore.delete(ctx, 2)
+        }
         stop("timer-notification") {
             app.waynephone.data.TimerNotice.update(ctx)
             device.openNotification()

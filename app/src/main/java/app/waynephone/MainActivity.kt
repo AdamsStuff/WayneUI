@@ -250,18 +250,21 @@ private fun Root(homePresses: Int) {
 
     // Settings family expects (ringer on, Wi-Fi on...): re-checked every few seconds on home.
     var watch by remember { mutableStateOf(Prefs.watch(context)) }
-    var alerts by remember { mutableStateOf(emptyList<String>()) }
-    // Alarm trouble (a missed alarm, or something that could stop one ringing) comes first and opens the Clock page.
-    var alarmAlerts by remember { mutableStateOf(emptyList<String>()) }
-    // A permission WayneUI relies on was taken away (notification access above all): first in line.
+    var alerts by remember { mutableStateOf(emptyList<app.waynephone.data.HomeAlert>()) }
+    // A permission WayneUI relies on was taken away (notification access above all).
     var needs by remember { mutableStateOf(emptyList<app.waynephone.data.Need>()) }
     var needFixes by remember { mutableIntStateOf(0) }
     val fixNeed = app.waynephone.ui.rememberNeedFixer { needFixes++ }
     LaunchedEffect(screen == Screen.Home, resumes, watch, needFixes) {
         while (screen == Screen.Home) {
             needs = if (app.waynephone.data.Watch.PERMISSIONS in watch) app.waynephone.data.Needs.missing(context, showCalendar) else emptyList()
-            alarmAlerts = app.waynephone.data.AlarmHealth.alerts(context)
-            alerts = needs.map { it.alert } + alarmAlerts + PhoneHelp.read(context).alerts(watch)
+            val today = java.time.LocalDate.now()
+            alerts = app.waynephone.data.homeAlerts(
+                missed = app.waynephone.data.AlarmStore.missed(context).reversed().map { app.waynephone.data.AlarmMath.missedText(it, today) },
+                needs = needs,
+                alarmsMayNotRing = app.waynephone.data.AlarmHealth.problems(context).isNotEmpty(),
+                phone = PhoneHelp.read(context).alerts(watch),
+            )
             delay(3_000)
         }
     }
@@ -358,13 +361,14 @@ private fun Root(homePresses: Int) {
                         onClockTap = { screen = Screen.Clock },
                         onWeatherTap = weatherApp?.let { pkg -> { AppLauncher.launch(context, pkg); Unit } },
                         onDateTap = onDateTap,
-                        alerts = alerts,
+                        alerts = alerts.map { it.text },
                         ringing = ringing?.title,
                         onRinging = { AppLauncher.start(context, Intent(context, RingActivity::class.java)) },
                         onAlertTap = {
-                            when {
-                                needs.isNotEmpty() -> fixNeed(needs.first())
-                                alarmAlerts.isNotEmpty() -> { screen = Screen.Clock }
+                            // Whatever the line he sees is about.
+                            when (alerts.firstOrNull()?.opens) {
+                                app.waynephone.data.AlertOpens.NEED -> needs.firstOrNull()?.let(fixNeed)
+                                app.waynephone.data.AlertOpens.CLOCK -> { screen = Screen.Clock }
                                 else -> { screen = Screen.Help }
                             }
                         },

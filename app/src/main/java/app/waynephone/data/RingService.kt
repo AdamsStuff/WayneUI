@@ -21,7 +21,9 @@ import android.os.VibrationEffect
 import android.os.VibratorManager
 import android.provider.Settings
 import app.waynephone.RingActivity
+import java.time.LocalDate
 import java.time.LocalTime
+import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -200,7 +202,8 @@ class RingService : Service() {
             val a = AlarmStore.alarms(this).firstOrNull { it.slot == r.slot }
             if (round >= ROUNDS || a == null) {
                 AlarmStore.setRound(this, r.slot, 0)
-                AlarmStore.addMissed(this, if (a != null) "${a.name}, ${timeOf(a)}" else r.title)
+                if (a != null) AlarmStore.addMissed(this, a.name, AlarmMath.dayOf(a, ZonedDateTime.now()), timeOf(a))
+                else AlarmStore.addMissed(this, r.title, LocalDate.now(), "")
             } else {
                 AlarmStore.setRound(this, r.slot, round)
                 again = System.currentTimeMillis() + REST_MS

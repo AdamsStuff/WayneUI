@@ -58,6 +58,8 @@ import app.waynephone.data.AlarmProblem
 import app.waynephone.data.AlarmStore
 import app.waynephone.data.RingService
 import app.waynephone.data.WayneAlarm
+import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 import java.time.ZonedDateTime
 import kotlinx.coroutines.delay
@@ -89,8 +91,11 @@ fun ClockScreen(now: Long, onHome: () -> Unit = {}) {
     var tab by remember { mutableStateOf(ClockTab.ALARMS) }
     var step by remember { mutableStateOf<AlarmStep?>(null) }
     remember(step) { TapGuard.hold() }
-    // Coming here is how missed alarms on home get seen.
-    LaunchedEffect(Unit) { AlarmStore.clearMissed(context) }
+    // Missed alarms stay, here and on home, until Wayne taps OK on them.
+    val missed = remember(changes) { AlarmStore.missed(context) }
+    // The page shifts when the card comes or goes; also, a double tap on OK mustn't clear ones he hasn't seen.
+    remember(missed) { TapGuard.hold() }
+    LaunchedEffect(missed) { if (missed.isNotEmpty()) tab = ClockTab.ALARMS }
 
     var problems by remember { mutableStateOf(emptyList<AlarmProblem>()) }
     var grants by remember { mutableIntStateOf(0) }
@@ -142,7 +147,8 @@ fun ClockScreen(now: Long, onHome: () -> Unit = {}) {
                 Column(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     when (tab) {
                         ClockTab.ALARMS -> AlarmsTab(
-                            now, alarms, problems, orange, fix,
+                            now, alarms, missed, problems, orange, fix,
+                            onSeen = { AlarmStore.clearMissed(context, it) },
                             onOpen = { step = AlarmStep.Edit(it, isNew = false) },
                             onToggle = { a -> if (a.on) step = AlarmStep.ConfirmOff(a) else AlarmStore.save(context, a.copy(on = true)) },
                             onAdd = { slot -> step = AlarmStep.Edit(WayneAlarm(slot, 8, 0, AlarmMath.NAMES.first(), AlarmDays.EVERY_DAY, true), isNew = true) },
@@ -172,16 +178,21 @@ private fun ClockHeader(now: Long) {
 private fun ColumnScope.AlarmsTab(
     now: Long,
     alarms: List<WayneAlarm>,
+    missed: List<String>,
     problems: List<AlarmProblem>,
     orange: Palette.TileColors,
     fix: (AlarmProblem) -> Unit,
+    onSeen: (List<String>) -> Unit,
     onOpen: (WayneAlarm) -> Unit,
     onToggle: (WayneAlarm) -> Unit,
     onAdd: (Int) -> Unit,
 ) {
     val zone = ZoneId.systemDefault()
     val p = problems.firstOrNull()
-    if (p != null) {
+    if (missed.isNotEmpty()) {
+        // In place of the problem card or "Next" line, so three alarms still fit below.
+        MissedCard(missed, Instant.ofEpochMilli(now).atZone(zone).toLocalDate(), onSeen)
+    } else if (p != null) {
         // One problem at a time, with its fix; the next shows once it's sorted.
         Column(
             Modifier.fillMaxWidth().background(Palette.AccentBg, RoundedCornerShape(20.dp))
@@ -220,6 +231,24 @@ private fun ColumnScope.AlarmsTab(
     }
     AlarmMath.freeSlot(alarms)?.let { slot ->
         BigButton("Add alarm", Palette.Card, Palette.CardBorder, orange.mark, icon = Icons.Filled.Add) { onAdd(slot) }
+    }
+}
+
+/** What was missed, by name and time. OK clears the ones listed; if there were more, they show next. */
+@Composable
+private fun MissedCard(missed: List<String>, today: LocalDate, onSeen: (List<String>) -> Unit) {
+    val shown = AlarmMath.missedShown(missed)
+    Column(
+        Modifier.fillMaxWidth().background(Palette.AccentBg, RoundedCornerShape(20.dp))
+            .border(2.dp, Palette.Accent, RoundedCornerShape(20.dp)).padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Column {
+            Text(if (missed.size > 1) "Missed alarms" else "Missed alarm", color = Palette.Text, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+            shown.forEach { Text(AlarmMath.missedText(it, today), color = Palette.Text, fontSize = 20.sp, lineHeight = 24.sp) }
+            if (missed.size > shown.size) Text("and ${missed.size - shown.size} more", color = Palette.Soft, fontSize = 20.sp, lineHeight = 24.sp)
+        }
+        BigButton("OK", Palette.Accent, Palette.Accent, Palette.OnAccent) { onSeen(shown) }
     }
 }
 
