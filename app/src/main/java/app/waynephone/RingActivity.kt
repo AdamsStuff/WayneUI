@@ -8,6 +8,8 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -29,10 +31,18 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
@@ -40,10 +50,12 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.view.OneShotPreDrawListener
 import app.waynephone.data.AlarmScheduler
 import app.waynephone.data.RingService
 import app.waynephone.data.Ringing
 import app.waynephone.ui.Palette
+import app.waynephone.ui.TapGuard
 import app.waynephone.ui.bigTap
 import java.time.ZoneId
 import kotlinx.coroutines.delay
@@ -55,6 +67,11 @@ import androidx.lifecycle.lifecycleScope
  * and no PIN. It closes itself once the ringing stops, however it was stopped.
  */
 class RingActivity : ComponentActivity() {
+    /** Counts the times taps were held, so the page can dim its buttons meanwhile. */
+    private val holds = mutableIntStateOf(0)
+    /** Coming on screen, not yet in front. */
+    private var arriving = false
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setShowWhenLocked(true)
@@ -78,6 +95,7 @@ class RingActivity : ComponentActivity() {
                 CompositionLocalProvider(LocalDensity provides Density(base.density * widthDp / DESIGN_WIDTH_DP, fontScale = 1f)) {
                     RingScreen(
                         r,
+                        holds = holds.intValue,
                         // The page closes itself (above) unless another alarm was waiting behind this one.
                         onStop = { RingService.stop(this@RingActivity) },
                         onSnooze = { RingService.snooze(this@RingActivity) },
@@ -90,6 +108,25 @@ class RingActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         RingService.screenShown(true)
+        arriving = true
+        OneShotPreDrawListener.add(window.decorView) { holdTaps(TapGuard.ALARM_MS) }
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (!hasFocus) return
+        // Already on screen and only the notification shade closed: the usual short hold will do.
+        holdTaps(if (arriving) TapGuard.ALARM_MS else TapGuard.HOLD_MS)
+        arriving = false
+    }
+
+    /**
+     * This page can come up over another app just as Wayne taps there. That tap must not stop his
+     * alarm, so Stop and Snooze wait a moment from when the page is really showing.
+     */
+    private fun holdTaps(ms: Long) {
+        TapGuard.hold(ms)
+        holds.intValue++
     }
 
     override fun onStop() {
@@ -98,12 +135,34 @@ class RingActivity : ComponentActivity() {
     }
 }
 
+/** Drops a touch that began while taps were held, however late the finger lifts. */
+private fun Modifier.ignoreEarlyTouch(): Modifier = pointerInput(Unit) {
+    awaitEachGesture {
+        val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+        if (TapGuard.covers(down.uptimeMillis)) down.consume()
+        do {
+            val event = awaitPointerEvent(PointerEventPass.Initial)
+            // Checked again: another alarm may have taken over the page under his finger.
+            if (TapGuard.covers(down.uptimeMillis)) event.changes.forEach { it.consume() }
+        } while (event.changes.any { it.pressed })
+    }
+}
+
+/** [holds] changes whenever taps are held again. */
 @Composable
-fun RingScreen(r: Ringing, onStop: () -> Unit, onSnooze: () -> Unit) {
+fun RingScreen(r: Ringing, holds: Int, onStop: () -> Unit, onSnooze: () -> Unit) {
     val zone = ZoneId.systemDefault()
     val now by produceState(System.currentTimeMillis()) {
         while (true) { value = System.currentTimeMillis(); delay(1_000) }
     }
+    // Only the look: whether a tap counts is always decided by TapGuard itself.
+    var ready by remember { mutableStateOf(false) }
+    LaunchedEffect(holds, r) {
+        ready = false
+        while (TapGuard.leftMs() > 0L) withFrameNanos { }
+        ready = true
+    }
+    val dim = if (ready) 1f else 0.6f
     val ink = Palette.tile(if (r.slot == AlarmScheduler.TIMER) TileColor.TEAL else TileColor.ORANGE)
     Column(
         Modifier.fillMaxSize().background(Color.Black).systemBarsPadding().padding(horizontal = 20.dp, vertical = 24.dp),
@@ -124,6 +183,8 @@ fun RingScreen(r: Ringing, onStop: () -> Unit, onSnooze: () -> Unit) {
             Modifier
                 .weight(1f)
                 .fillMaxWidth()
+                .alpha(dim)
+                .ignoreEarlyTouch()
                 .bigTap(RoundedCornerShape(36.dp), ink.mark, pressed = ink.border) { onStop() },
             verticalArrangement = Arrangement.Center,
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -137,6 +198,8 @@ fun RingScreen(r: Ringing, onStop: () -> Unit, onSnooze: () -> Unit) {
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 84.dp)
+                    .alpha(dim)
+                    .ignoreEarlyTouch()
                     .bigTap(RoundedCornerShape(22.dp), Palette.Card, border = Palette.CardBorder) { onSnooze() }
                     .padding(vertical = 26.dp),
             )

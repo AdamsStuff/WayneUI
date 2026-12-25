@@ -144,6 +144,12 @@ abstract class WayneTest(
         compose.waitForIdle()
     }
 
+    /** The alarm's Stop page ignores taps for a moment once it's showing (see RingActivity). */
+    protected fun waitOutStopGuard() {
+        Thread.sleep(app.waynephone.ui.TapGuard.ALARM_MS)
+        while (app.waynephone.ui.TapGuard.leftMs() > 0L) Thread.sleep(50)
+    }
+
     private fun scrollIfNeeded(node: SemanticsNodeInteraction) {
         runCatching { node.performScrollTo() }
     }

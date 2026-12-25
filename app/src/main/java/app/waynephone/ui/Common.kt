@@ -33,9 +33,15 @@ import app.waynephone.AppLauncher
  * second tap doesn't press whatever the new page has in the same spot.
  */
 object TapGuard {
-    private const val HOLD_MS = 500L
+    const val HOLD_MS = 500L
+    /** For the alarm's Stop page, which can come up over another app while he's tapping there. */
+    const val ALARM_MS = 1_000L
     private var until = 0L
-    fun hold() { until = android.os.SystemClock.uptimeMillis() + HOLD_MS }
+    fun hold(ms: Long = HOLD_MS) { until = later(until, android.os.SystemClock.uptimeMillis(), ms) }
+    /** A new hold never shortens one already running. */
+    internal fun later(until: Long, now: Long, ms: Long): Long = maxOf(until, now + ms)
+    /** Whether a finger that went down at [downAt] (uptime) did so before the last hold was over. */
+    fun covers(downAt: Long): Boolean = downAt < until
     fun leftMs(): Long = (until - android.os.SystemClock.uptimeMillis()).coerceAtLeast(0L)
 }
 

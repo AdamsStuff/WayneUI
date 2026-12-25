@@ -174,8 +174,9 @@ class RingService : Service() {
         // A second alarm while one rings takes over the same screen and sound; the first one
         // stays in AlarmStore.ringingSlots and comes back after Stop.
         quiet()
-        // A double tap on Stop must not also stop the next alarm.
-        app.waynephone.ui.TapGuard.hold()
+        // A tap meant for the last alarm's Stop must not also stop the next one. ([RingActivity]
+        // holds taps again once it's on screen, which can be later than this.)
+        app.waynephone.ui.TapGuard.hold(app.waynephone.ui.TapGuard.ALARM_MS)
         _ringing.value = r
         AlarmStore.began(this, r.slot)
         AlarmHealth.ensureChannel(this)
