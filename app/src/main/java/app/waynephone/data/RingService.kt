@@ -21,7 +21,9 @@ import android.os.VibrationEffect
 import android.os.VibratorManager
 import android.provider.Settings
 import app.waynephone.RingActivity
+import java.time.LocalDate
 import java.time.LocalTime
+import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -174,8 +176,9 @@ class RingService : Service() {
         // A second alarm while one rings takes over the same screen and sound; the first one
         // stays in AlarmStore.ringingSlots and comes back after Stop.
         quiet()
-        // A double tap on Stop must not also stop the next alarm.
-        app.waynephone.ui.TapGuard.hold()
+        // A tap meant for the last alarm's Stop must not also stop the next one. ([RingActivity]
+        // holds taps again once it's on screen, which can be later than this.)
+        app.waynephone.ui.TapGuard.hold(app.waynephone.ui.TapGuard.ALARM_MS)
         _ringing.value = r
         AlarmStore.began(this, r.slot)
         AlarmHealth.ensureChannel(this)
@@ -199,7 +202,8 @@ class RingService : Service() {
             val a = AlarmStore.alarms(this).firstOrNull { it.slot == r.slot }
             if (round >= ROUNDS || a == null) {
                 AlarmStore.setRound(this, r.slot, 0)
-                AlarmStore.addMissed(this, if (a != null) "${a.name}, ${timeOf(a)}" else r.title)
+                if (a != null) AlarmStore.addMissed(this, a.name, AlarmMath.dayOf(a, ZonedDateTime.now()), timeOf(a))
+                else AlarmStore.addMissed(this, r.title, LocalDate.now(), "")
             } else {
                 AlarmStore.setRound(this, r.slot, round)
                 again = System.currentTimeMillis() + REST_MS

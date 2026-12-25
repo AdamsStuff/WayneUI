@@ -5,6 +5,7 @@ import android.service.notification.NotificationListenerService
 import app.waynephone.data.Calls
 import app.waynephone.data.Contact
 import app.waynephone.data.Favorite
+import app.waynephone.data.RecentCall
 import app.waynephone.data.Unread
 import app.waynephone.data.UnreadListener
 import org.junit.Assert.assertEquals
@@ -87,6 +88,46 @@ class PhonePageTest {
         assertEquals(emptyList<Unread>(), Calls.unseen(listOf(linda), mapOf(Calls.callerKey(missed("Linda", null, 5)) to 10L)))
     }
 
+    private fun row(name: String, number: String, at: Long, type: Int = CallLog.Calls.MISSED_TYPE) = RecentCall(name, number, type, at)
+
+    @Test fun aMissedCallIsSeenWhenItsRowIsOnThePage() {
+        val linda = missed("Linda", "+1 (410) 555-0101", 5)
+        val bob = missed("Bob", "4105550202", 6)
+        val rows = listOf(row("Linda Smith", "4105550101", 5))
+        // Bob's row is on another page.
+        assertEquals(listOf(linda), Calls.shownIn(rows, listOf(linda, bob)))
+        // Not read yet.
+        assertEquals(emptyList<Unread>(), Calls.shownIn(emptyList(), listOf(linda)))
+        // The row shows a later call he answered.
+        assertEquals(listOf(linda), Calls.shownIn(listOf(row("Linda", "4105550101", 9, CallLog.Calls.INCOMING_TYPE)), listOf(linda)))
+        // Her notification has only a name, or the number in the name's place.
+        val named = missed("linda smith", null, 5)
+        val numbered = missed("(410) 555-0101", null, 5)
+        assertEquals(listOf(named, numbered), Calls.shownIn(rows, listOf(named, numbered)))
+        // A withheld number is never in the list.
+        assertEquals(emptyList<Unread>(), Calls.shownIn(rows, listOf(missed("Unknown caller", null, 5))))
+    }
+
+    @Test fun aMissedCallNewerThanTheListIsNotSeenYet() {
+        val rows = listOf(row("Linda", "4105550101", 100_000))
+        val logged = missed("Linda", "4105550101", 100_001).copy(key = "calllog|2")
+        assertEquals(emptyList<Unread>(), Calls.shownIn(rows, listOf(logged)))
+        // A notification for the row's own call can be timed when the ringing stopped.
+        val note = missed("Linda", "4105550101", 130_000)
+        assertEquals(listOf(note), Calls.shownIn(rows, listOf(note)))
+        assertEquals(emptyList<Unread>(), Calls.shownIn(rows, listOf(missed("Linda", "4105550101", 200_000))))
+        // Not when the row is a call he answered.
+        assertEquals(emptyList<Unread>(), Calls.shownIn(listOf(row("Linda", "4105550101", 100_000, CallLog.Calls.INCOMING_TYPE)), listOf(note)))
+    }
+
+    @Test fun callingSomeoneWhoRangFindsTheirMissedCall() {
+        val linda = missed("Linda", "+1 (410) 555-0101", 5)
+        val again = missed("Linda", "4105550101", 7)
+        val bob = missed("Bob", "4105550202", 6)
+        assertEquals(again, Calls.missedFrom(listOf(linda, again, bob), "410-555-0101"))
+        assertEquals(null, Calls.missedFrom(listOf(linda, bob, missed("Unknown caller", null, 8)), "4105550303"))
+    }
+
     @Test fun missedCallNamesTheCallerWhicheverWayRound() {
         assertEquals("Linda", UnreadListener.caller("Missed call", "Linda"))
         assertEquals("Linda", UnreadListener.caller("Linda", "Missed call"))
@@ -108,7 +149,7 @@ class PhonePageTest {
         val lindaCalledBack = mapOf("4105550101" to 10L)
         assertEquals(true, Calls.waiting(bob, missedSeen = 0, lindaCalledBack))
         assertEquals(false, Calls.waiting(missed("Linda", "4105550101", 5), missedSeen = 0, lindaCalledBack))
-        // He has been on the Phone page since.
+        // He has opened the phone's own app since.
         assertEquals(false, Calls.waiting(bob, missedSeen = 7, emptyMap()))
     }
 }

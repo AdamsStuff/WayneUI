@@ -53,18 +53,21 @@ object Prefs {
         p(c).edit().putString("favorites", app.waynephone.data.Calls.encode(favs)).apply()
     }
 
-    /** Missed calls up to this time (ms) have been seen on home or the Phone page. */
+    /** Missed calls up to this time (ms) have been seen in the phone's own app. */
     fun missedSeen(c: Context): Long = p(c).getLong("missedSeen", 0L)
     fun setMissedSeen(c: Context, at: Long) {
         p(c).edit().putLong("missedSeen", at).apply()
     }
 
-    /** Callers dealt with one at a time (opened or called back) since [missedSeen]: caller to time. */
+    /** Callers dealt with one at a time (seen on the Phone page, opened or called back) since [missedSeen]: caller to time. */
     fun missedSeenFrom(c: Context): Map<String, Long> =
         app.waynephone.data.Calls.decodeSeen(p(c).getStringSet("missedSeenFrom", null).orEmpty())
 
-    fun setMissedSeenFrom(c: Context, u: app.waynephone.data.Unread) {
-        val seen = missedSeenFrom(c).filterValues { it > missedSeen(c) } + (app.waynephone.data.Calls.callerKey(u) to System.currentTimeMillis())
+    /** [u]'s caller has been dealt with, for calls up to [at]. */
+    fun setMissedSeenFrom(c: Context, u: app.waynephone.data.Unread, at: Long = System.currentTimeMillis()) {
+        val who = app.waynephone.data.Calls.callerKey(u)
+        val before = missedSeenFrom(c).filterValues { it > missedSeen(c) }
+        val seen = before + (who to maxOf(at, before[who] ?: 0L))
         p(c).edit().putStringSet("missedSeenFrom", app.waynephone.data.Calls.encodeSeen(seen)).apply()
     }
 

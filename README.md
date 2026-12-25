@@ -18,7 +18,8 @@ messages and missed calls shown front and center so they don't get lost in the n
 - **Home alerts:** a line under the clock when something will make him miss calls or messages:
   WayneUI lost notification access or another permission (tapping asks for it again), WhatsApp's or
   another message app's own notifications are off, Do Not
-  Disturb, ringer, Wi-Fi, data or airplane mode, or an alarm problem. Family picks which in
+  Disturb, ringer, Wi-Fi, data or airplane mode, or an alarm problem. A missed alarm
+  comes first, and stays until he taps OK on the alarms page. Family picks which in
   Home Screen Configuration.
 - **Voicemail** shows with new messages and missed calls.
 - **Settings (Home Screen Configuration):** tap the date 7 times. A short menu; each row opens its own page. Change what tiles open, add

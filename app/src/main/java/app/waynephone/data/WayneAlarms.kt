@@ -13,7 +13,9 @@ import android.os.Build
 import android.os.PowerManager
 import android.provider.Settings
 import app.waynephone.MainActivity
+import app.waynephone.TimeText
 import java.time.DayOfWeek
+import java.time.LocalDate
 import java.time.LocalTime
 import java.time.Instant
 import java.time.ZoneId
@@ -126,6 +128,23 @@ object AlarmMath {
     /** [events] with the next alarm slotted in by time. */
     fun withNextAlarm(events: List<Event>, alarms: List<WayneAlarm>, now: ZonedDateTime, dueAt: (Int) -> Long = { 0L }): List<Event> =
         (events + listOfNotNull(nextAsEvent(alarms, now, dueAt))).sortedBy { it.begin }
+
+    /** The day [a]'s ring belongs to, going by the moment it rang or was due: a snooze can run past midnight. */
+    fun dayOf(a: WayneAlarm, at: ZonedDateTime): LocalDate =
+        if (at.toLocalTime() < LocalTime.of(a.hour, a.minute)) at.toLocalDate().minusDays(1) else at.toLocalDate()
+
+    /** A missed alarm as saved. It keeps its date, as it stays until Wayne taps OK. */
+    fun missedLine(name: String, day: LocalDate, time: String): String = "$day|$time|$name"
+
+    /** "Morning tablets, Fri 8 AM" for a [missedLine]. One from an older version ("Morning tablets, 8 AM") shows as it is. */
+    fun missedText(line: String, today: LocalDate): String {
+        val p = line.split("|", limit = 3)
+        val day = runCatching { LocalDate.parse(p[0]) }.getOrNull()
+        return if (day == null || p.size < 3) line else "${p[2]}, ${TimeText.missed(day, p[1], today)}"
+    }
+
+    /** The missed ones the Clock page lists at once, newest first: up to three, or two and a line saying how many more. */
+    fun missedShown(lines: List<String>): List<String> = lines.reversed().let { if (it.size > 3) it.take(2) else it }
 
     /** The first slot not in use, or null when all three are. */
     fun freeSlot(alarms: List<WayneAlarm>): Int? = (0 until MAX).firstOrNull { s -> alarms.none { it.slot == s } }
@@ -248,15 +267,15 @@ object AlarmStore {
         p(c).edit().forget(slot).commit()
     }
 
-    /** Alarms that rang out three times without an answer ("Morning tablets, 8 AM"). */
+    /** Alarms that rang out three times without an answer, or came due with the phone off, oldest first ([AlarmMath.missedText] to show). */
     fun missed(c: Context): List<String> = p(c).getString("missed", null)?.lines()?.filter { it.isNotBlank() }.orEmpty()
-    fun addMissed(c: Context, what: String) {
-        p(c).edit().putString("missed", (missed(c) + what).takeLast(5).joinToString("\n")).commit()
+    fun addMissed(c: Context, name: String, day: LocalDate, time: String) {
+        p(c).edit().putString("missed", (missed(c) + AlarmMath.missedLine(name, day, time)).takeLast(5).joinToString("\n")).commit()
         _changes.value++
     }
-    fun clearMissed(c: Context) {
-        if (missed(c).isEmpty()) return
-        p(c).edit().remove("missed").commit()
+    /** Wayne tapped OK on [seen]; any others stay. */
+    fun clearMissed(c: Context, seen: List<String>) {
+        p(c).edit().putString("missed", (missed(c) - seen.toSet()).joinToString("\n")).commit()
         _changes.value++
     }
 }
@@ -290,7 +309,9 @@ object AlarmScheduler {
                 }
                 AlarmMath.Due.MISSED -> {
                     AlarmStore.clearRing(c, slot)
-                    AlarmStore.addMissed(c, "${a.name}, ${RingService.timeOf(a)}")
+                    // In the zone it was set in: the phone may have been off on a flight.
+                    val due = Instant.ofEpochMilli(waiting ?: nowMs).atZone(AlarmStore.nextZone(c, slot) ?: now.zone)
+                    AlarmStore.addMissed(c, a.name, AlarmMath.dayOf(a, due), RingService.timeOf(a))
                 }
                 else -> Unit
             }
@@ -311,7 +332,8 @@ object AlarmScheduler {
             val missed = waiting != null && AlarmMath.due(waiting, nowMs) == AlarmMath.Due.MISSED
             if (missed) {
                 AlarmStore.clearTimer(c)
-                AlarmStore.addMissed(c, "Timer")
+                val due = waiting ?: nowMs
+                AlarmStore.addMissed(c, "Timer", Instant.ofEpochMilli(due).atZone(now.zone).toLocalDate(), TimeText.time(due, now.zone))
             }
             set(c, am, TIMER, waiting.takeUnless { missed })
         }
@@ -413,12 +435,6 @@ object AlarmHealth {
             else -> false
         }
     }.getOrDefault(false)
-
-    /** Lines for the home-screen alert, before the phone-settings ones. */
-    fun alerts(c: Context): List<String> = buildList {
-        AlarmStore.missed(c).forEach { add("Missed alarm: $it") }
-        if (problems(c).isNotEmpty()) add("Alarms may not ring")
-    }
 
     fun needsNotificationPermission(c: Context): Boolean =
         Build.VERSION.SDK_INT >= 33 &&

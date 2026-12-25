@@ -342,15 +342,11 @@ private fun cleanName(s: String) = s.filterNot { it in "\u200E\u200F\u202A\u202B
 /** Set by MainActivity: shows "Call …?" for a missed call, then rings it. */
 val LocalCallBack = androidx.compose.runtime.staticCompositionLocalOf<(Unread) -> Unit> { {} }
 
-/** After "Call …?": rings the number straight away when allowed, else the app's own call-back action. [done]: the call can go out, so this caller leaves home. */
-fun placeCallBack(context: android.content.Context, u: Unread, done: Boolean, whatsApp: Boolean = false) {
-    if (done) {
-        UnreadStore.opened(context, u)
-        app.waynephone.Prefs.setMissedSeenFrom(context, u)
-    }
+/** After "Call …?": rings the number straight away when allowed, else the app's own call-back action. False if neither would start. */
+fun placeCallBack(context: android.content.Context, u: Unread, whatsApp: Boolean = false): Boolean {
     val number = u.number
-    if (number != null) app.waynephone.data.Calls.call(context, number, whatsApp)
-    else u.callBack?.let { AppLauncher.send(it) }
+    return if (number != null) app.waynephone.data.Calls.call(context, number, whatsApp)
+    else u.callBack?.let { AppLauncher.send(it) } ?: false
 }
 
 @Composable

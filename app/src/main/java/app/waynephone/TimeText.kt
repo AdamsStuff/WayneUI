@@ -55,6 +55,16 @@ object TimeText {
         return if (days in 1..6) full.substringBefore(' ') else full
     }
 
+    /** When something was missed: "today 8 AM", "Fri 8 AM" in the past week, else "Dec 3 8 AM". */
+    fun missed(day: LocalDate, time: String, today: LocalDate): String {
+        val name = when (ChronoUnit.DAYS.between(day, today)) {
+            0L -> "today"
+            in 1L..6L -> shortDay.format(day)
+            else -> monthDay.format(day)
+        }
+        return "$name $time".trim()
+    }
+
     /** The day name for an event: Today, Tomorrow, a weekday this week, else "Dec 3". */
     fun day(d: LocalDate, today: LocalDate): String {
         val diff = ChronoUnit.DAYS.between(today, d)

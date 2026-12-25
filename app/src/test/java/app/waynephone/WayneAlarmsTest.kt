@@ -98,6 +98,28 @@ class WayneAlarmsTest {
         assertEquals(listOf(dentist), AlarmMath.withNextAlarm(listOf(dentist), alarms.map { it.copy(on = false) }, now))
     }
 
+    @Test fun aMissedAlarmKeepsItsDay() {
+        val friday = java.time.LocalDate.of(2026, 12, 11)
+        val line = AlarmMath.missedLine("Morning tablets", friday, "8 AM")
+        assertEquals("Morning tablets, today 8 AM", AlarmMath.missedText(line, friday))
+        assertEquals("Morning tablets, Fri 8 AM", AlarmMath.missedText(line, friday.plusDays(3)))
+        assertEquals("Morning tablets, Dec 11 8 AM", AlarmMath.missedText(line, friday.plusDays(7)))
+        // Saved by an older version.
+        assertEquals("Morning tablets, 8 AM", AlarmMath.missedText("Morning tablets, 8 AM", friday))
+        assertEquals("Timer", AlarmMath.missedText("Timer", friday))
+    }
+
+    @Test fun aSnoozePastMidnightBelongsToTheDayBefore() {
+        val late = alarm(23, 45)
+        assertEquals(at(2026, 12, 11, 0, 0).toLocalDate(), AlarmMath.dayOf(late, at(2026, 12, 11, 23, 45)))
+        assertEquals(at(2026, 12, 11, 0, 0).toLocalDate(), AlarmMath.dayOf(late, at(2026, 12, 12, 0, 25)))
+    }
+
+    @Test fun missedOnesAreListedNewestFirst() {
+        assertEquals(listOf("c", "b", "a"), AlarmMath.missedShown(listOf("a", "b", "c")))
+        assertEquals(listOf("e", "d"), AlarmMath.missedShown(listOf("a", "b", "c", "d", "e")))
+    }
+
     @Test fun threeSlots() {
         assertEquals(0, AlarmMath.freeSlot(emptyList()))
         assertEquals(1, AlarmMath.freeSlot(listOf(alarm(8, 0, slot = 0), alarm(9, 0, slot = 2))))

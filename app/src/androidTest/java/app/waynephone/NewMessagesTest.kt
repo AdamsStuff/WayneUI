@@ -7,6 +7,7 @@ import androidx.test.espresso.intent.Intents.intended
 import androidx.test.espresso.intent.matcher.IntentMatchers.hasAction
 import androidx.test.espresso.intent.matcher.IntentMatchers.hasData
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import app.waynephone.data.UnreadStore
 import org.hamcrest.Matchers.allOf
 import org.hamcrest.Matchers.anyOf
 import org.junit.Assert.assertTrue
@@ -30,8 +31,9 @@ class NewMessagesTest : WayneTest() {
 
     @Test
     fun tappingAMessageDoesNotCrashOrLeaveHomeStuck() {
-        arrive(message("Linda", "Dinner at 6?"))
-        // WhatsApp isn't installed here, so this shows "Couldn't open that" and stays on home.
+        // Its notification is gone, so home's own copy is all there is.
+        instrumentation.runOnMainSync { UnreadStore.keep(ctx, message("Linda", "Dinner at 6?")) }
+        // WhatsApp isn't installed here, so this shows "WhatsApp can't open right now" and the message stays.
         tap("Linda")
         assertHome()
         see("Linda")
@@ -86,6 +88,19 @@ class NewMessagesTest : WayneTest() {
         see("Call Linda?")
         tap("Call")
         intended(allOf(anyOf(hasAction(Intent.ACTION_CALL), hasAction(Intent.ACTION_DIAL)), hasData("tel:5551234567")))
+    }
+
+    @Test
+    fun missedCallNotInRecentStaysAfterThePhonePage() {
+        // Kept from a notification that's gone; WhatsApp's calls aren't in the phone's list of recent calls.
+        val call = missedCall("Zelda", number = null).copy(pkg = Defaults.WHATSAPP)
+        instrumentation.runOnMainSync { UnreadStore.keep(ctx, call) }
+        see("Zelda")
+        tap("Phone")
+        tap("Recent")
+        pressBack()
+        assertHome()
+        see("Zelda")
     }
 
     @Test

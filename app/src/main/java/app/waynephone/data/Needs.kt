@@ -8,7 +8,7 @@ import android.provider.Settings
 
 /**
  * Permissions WayneUI relies on that Android (or a tap in Settings) can take away later.
- * Each missing one shows as a home alert, first in line, because without it the home screen
+ * Each missing one shows as a home alert, right after a missed alarm, because without it the home screen
  * quietly shows less than it should. Alarm permissions are watched separately ([AlarmHealth]).
  */
 enum class Need(val alert: String, val title: String) {

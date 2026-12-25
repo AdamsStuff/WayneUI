@@ -57,7 +57,12 @@ class AlarmRingTest : WayneTest() {
         assertTrue("screen on", device.isScreenOn)
         // No banner over the Stop page: the ringing notification is on the quiet channel.
         assertTrue("no banner while Stop page shows: ${why()}", waitForUrgent(false))
-        Thread.sleep(app.waynephone.ui.TapGuard.leftMs())
+        // A tap that lands while the page is still coming up doesn't stop the alarm.
+        onMain { app.waynephone.ui.TapGuard.hold(3_000) }
+        device.findObject(By.text("Stop")).click()
+        Thread.sleep(500)
+        assertEquals("still ringing: ${why()}", 0, RingService.ringing.value?.slot)
+        waitOutStopGuard()
         device.findObject(By.text("Stop")).click()
         run { val ok = device.wait(Until.gone(By.text("Snooze 10 min")), 10_000); assertTrue("after Stop: ${why()}", ok) }
         assertNull(RingService.ringing.value)
@@ -92,7 +97,7 @@ class AlarmRingTest : WayneTest() {
     fun snoozeRingsAgainInTenMinutes() {
         ringSoon()
         run { val ok = device.wait(Until.hasObject(By.text("Snooze 10 min")), 20_000); assertTrue("Stop page: ${why()}", ok) }
-        Thread.sleep(app.waynephone.ui.TapGuard.leftMs())
+        waitOutStopGuard()
         device.findObject(By.text("Snooze 10 min")).click()
         run { val ok = device.wait(Until.gone(By.text("Stop")), 10_000); assertTrue("after Snooze: ${why()}", ok) }
         val left = AlarmStore.snoozeUntil(ctx, 0) - System.currentTimeMillis()
@@ -132,9 +137,10 @@ class AlarmRingTest : WayneTest() {
     @Test
     fun phoneOffAtAlarmTime() {
         AlarmStore.save(ctx, tablets)
-        alarmPrefs().edit().putLong("next0", System.currentTimeMillis() - 3 * 60 * 60_000L).commit()
+        val due = ZonedDateTime.now().minusHours(3)
+        alarmPrefs().edit().putLong("next0", due.toInstant().toEpochMilli()).commit()
         AlarmScheduler.scheduleAll(ctx)
-        assertEquals(listOf("Morning tablets, 8 AM"), AlarmStore.missed(ctx))
+        assertEquals(listOf(AlarmMath.missedLine("Morning tablets", AlarmMath.dayOf(tablets, due), "8 AM")), AlarmStore.missed(ctx))
         AlarmScheduler.scheduleAll(ctx)
         assertEquals("only said once", 1, AlarmStore.missed(ctx).size)
         // Off for a few minutes only: it rings late.
@@ -158,7 +164,7 @@ class AlarmRingTest : WayneTest() {
         Thread.sleep(1_500)
         device.findObject(card).click()
         assertTrue("back on the Stop page: ${why()}", device.wait(Until.hasObject(By.text("Snooze 10 min")), 10_000))
-        Thread.sleep(700)
+        waitOutStopGuard()
         device.findObject(By.text("Stop")).click()
         waitFor("stopped") { RingService.ringing.value == null }
     }

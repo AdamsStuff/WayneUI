@@ -23,6 +23,7 @@ import androidx.compose.material.icons.outlined.Dialpad
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -36,6 +37,7 @@ import app.waynephone.data.Favorite
 import app.waynephone.data.RecentCall
 import app.waynephone.data.Calls
 import app.waynephone.data.Contact
+import app.waynephone.data.Unread
 import android.telephony.PhoneNumberUtils
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -78,7 +80,7 @@ class PhoneUiState {
     var namesPage by mutableIntStateOf(0)
     var dialed by mutableStateOf("")
 
-    fun reset() { tab = PhoneTab.FAVORITES; recentPage = 0; letter = null; namesPage = 0; dialed = "" }
+    fun reset(t: PhoneTab = PhoneTab.FAVORITES) { tab = t; recentPage = 0; letter = null; namesPage = 0; dialed = "" }
     fun open(t: PhoneTab) {
         tab = t; recentPage = 0; namesPage = 0
         if (t == PhoneTab.CONTACTS) letter = null
@@ -88,6 +90,7 @@ class PhoneUiState {
 /**
  * The Phone tile opened: four big tabs at the bottom (Favorites, Recent, Keypad, Contacts).
  * Nothing scrolls: long lists show as many rows as fit, with Previous/Next buttons. Every call asks first.
+ * [onMissedSeen] gets those of [missed] whose rows are on screen on the Recent tab.
  */
 @Composable
 fun PhoneScreen(
@@ -95,6 +98,8 @@ fun PhoneScreen(
     now: Long,
     favorites: List<Favorite>,
     recent: List<RecentCall>,
+    missed: List<Unread>,
+    onMissedSeen: (List<Unread>) -> Unit,
     contacts: List<Contact>,
     canReadContacts: Boolean,
     onAllowContacts: () -> Unit,
@@ -111,7 +116,7 @@ fun PhoneScreen(
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when (state.tab) {
                 PhoneTab.FAVORITES -> FavoritesTab(favorites, onCall)
-                PhoneTab.RECENT -> RecentTab(state, now, recent, onCall)
+                PhoneTab.RECENT -> RecentTab(state, now, recent, missed, onMissedSeen, onCall)
                 PhoneTab.KEYPAD -> KeypadTab(state, onCall)
                 PhoneTab.CONTACTS -> ContactsTab(state, contacts, canReadContacts, onAllowContacts, onCall)
             }
@@ -166,16 +171,26 @@ private fun rowsThatFit(height: Dp, row: Dp, gap: Dp, reserved: Dp) =
     maxOf(1, ((height - reserved + gap) / (row + gap)).toInt())
 
 @Composable
-private fun RecentTab(state: PhoneUiState, now: Long, recent: List<RecentCall>, onCall: (String, String) -> Unit) {
+private fun RecentTab(
+    state: PhoneUiState,
+    now: Long,
+    recent: List<RecentCall>,
+    missed: List<Unread>,
+    onMissedSeen: (List<Unread>) -> Unit,
+    onCall: (String, String) -> Unit,
+) {
     val zone = ZoneId.systemDefault()
     if (recent.isEmpty()) { Note("No recent calls."); return }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val per = rowsThatFit(maxHeight, 84.dp, 10.dp, reserved = 44.dp + 82.dp)
         val pages = (recent.size + per - 1) / per
         val page = state.recentPage.coerceIn(0, pages - 1)
+        val rows = recent.drop(page * per).take(per)
+        val seen = Calls.shownIn(rows, missed)
+        LaunchedEffect(seen) { if (seen.isNotEmpty()) onMissedSeen(seen) }
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Heading("Recent calls")
-            recent.drop(page * per).take(per).forEach { r -> RecentRow(r, Calls.describe(r.type, r.time, now, zone)) { onCall(r.name, r.number) } }
+            rows.forEach { r -> RecentRow(r, Calls.describe(r.type, r.time, now, zone)) { onCall(r.name, r.number) } }
             Pager(page, pages, "Newer calls", "Older calls") { state.recentPage = it }
         }
     }

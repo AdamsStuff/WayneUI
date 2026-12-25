@@ -42,7 +42,12 @@ object AppLauncher {
         pkg == ALL_APPS -> "All Apps"
         Defaults.isSms(c, pkg) -> "Text messages"
         Defaults.isDialer(c, pkg) -> "Phone"
-        else -> activity(c, pkg)?.label?.toString() ?: pkg.substringAfterLast('.')
+        else -> activity(c, pkg)?.label?.toString() ?: when (pkg) {
+            // Android can't name an app while it's being updated.
+            Defaults.WHATSAPP -> "WhatsApp"
+            Defaults.MESSENGER -> "Messenger"
+            else -> pkg.substringAfterLast('.')
+        }
     }
 
     private val icons = HashMap<String, ImageBitmap?>()
@@ -54,13 +59,16 @@ object AppLauncher {
         }.getOrNull()
     }
 
-    fun launch(c: Context, pkg: String): Boolean {
+    /** Opens [pkg], or says it couldn't. [message]: for a new message or missed call, which then stays on home. */
+    fun launch(c: Context, pkg: String, message: Boolean = false): Boolean {
         val info = activity(c, pkg)
         if (info != null) {
             runCatching { la(c).startMainActivity(info.componentName, info.user, null, null) }
                 .onSuccess { return true }
         }
-        Toast.makeText(c, "Couldn't open that. Check the tile in Settings (tap the date 7 times).", Toast.LENGTH_LONG).show()
+        val say = if (message) "${label(c, pkg)} can't open right now. Try again in a minute."
+        else "Couldn't open that. Check the tile in Settings (tap the date 7 times)."
+        Toast.makeText(c, say, Toast.LENGTH_LONG).show()
         return false
     }
 

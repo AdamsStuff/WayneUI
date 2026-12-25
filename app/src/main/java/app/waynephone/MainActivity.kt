@@ -44,6 +44,7 @@ import app.waynephone.ui.FolderScreen
 import app.waynephone.ui.HelpScreen
 import app.waynephone.ui.HomeScreen
 import app.waynephone.ui.PhoneScreen
+import app.waynephone.ui.PhoneTab
 import app.waynephone.ui.ConfirmCallScreen
 import app.waynephone.data.Calls
 import app.waynephone.ui.Palette
@@ -128,7 +129,6 @@ private fun Root(homePresses: Int) {
 
     val notified by UnreadStore.items.collectAsState()
     // Missed calls straight from the call log too, in case the phone app's notification is missed.
-    var missedSeen by remember { mutableStateOf(Prefs.missedSeen(context)) }
     var callLogChanges by remember { mutableIntStateOf(0) }
     androidx.compose.runtime.DisposableEffect(Unit) {
         val observer = object : android.database.ContentObserver(android.os.Handler(android.os.Looper.getMainLooper())) {
@@ -142,12 +142,17 @@ private fun Root(homePresses: Int) {
         }
     }
     var loggedMissed by remember { mutableStateOf(emptyList<app.waynephone.data.Unread>()) }
-    val markMissedSeen = {
-        val t = System.currentTimeMillis()
-        missedSeen = t
-        Prefs.setMissedSeen(context, t)
-        loggedMissed = emptyList()
-        UnreadStore.sawCalls(context)
+    // For the Phone page's Recent tab; read ahead, so its tile knows whether to open there.
+    var recentCalls by remember { mutableStateOf(emptyList<app.waynephone.data.RecentCall>()) }
+    // Missed calls from the phone app or its call log (not WhatsApp's), as Recent could list them.
+    val missedCalls = remember(notified, loggedMissed) {
+        (notified + loggedMissed).filter { it.missedCall && Defaults.isDialer(context, it.pkg) }
+    }
+    // Their rows were on screen on the Recent tab. Anyone else who rang stays on home.
+    val sawMissed = { seen: List<Unread> ->
+        seen.forEach { Prefs.setMissedSeenFrom(context, it, it.time) }
+        loggedMissed = Calls.unseen(loggedMissed, Prefs.missedSeenFrom(context))
+        UnreadStore.sawCalls(context, seen)
     }
     val allUnread = remember(notified, loggedMissed) { Calls.mergeMissed(notified, loggedMissed) }
     // The phone app is about to mark every missed call as read in the call log (it does on any call,
@@ -168,10 +173,14 @@ private fun Root(homePresses: Int) {
     // Calendar: on every return to home and every 5 minutes.
     var resumes by remember { mutableIntStateOf(0) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { resumes++ }
-    LaunchedEffect(resumes, now, callLogChanges, missedSeen) {
-        loggedMissed = withContext(Dispatchers.IO) {
-            Calls.unseen(Calls.newMissed(context, maxOf(missedSeen, Prefs.missedSeen(context)), Defaults.dialer(context)), Prefs.missedSeenFrom(context))
+    // On opening the Phone page too, so a call just made shows at the top.
+    LaunchedEffect(resumes, now, callLogChanges, screen == Screen.Phone) {
+        val (missed, recent) = withContext(Dispatchers.IO) {
+            Calls.newMissed(context, Prefs.missedSeen(context), Defaults.dialer(context), Prefs.missedSeenFrom(context)) to Calls.recent(context)
         }
+        recentCalls = recent
+        // Checked again: a row may have been seen during the read.
+        loggedMissed = Calls.unseen(missed, Prefs.missedSeenFrom(context))
     }
     // Leaving for another app: next time, start from home (not a folder).
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { if (screen != Screen.Setup && screen != Screen.Help) screen = Screen.Home }
@@ -241,18 +250,21 @@ private fun Root(homePresses: Int) {
 
     // Settings family expects (ringer on, Wi-Fi on...): re-checked every few seconds on home.
     var watch by remember { mutableStateOf(Prefs.watch(context)) }
-    var alerts by remember { mutableStateOf(emptyList<String>()) }
-    // Alarm trouble (a missed alarm, or something that could stop one ringing) comes first and opens the Clock page.
-    var alarmAlerts by remember { mutableStateOf(emptyList<String>()) }
-    // A permission WayneUI relies on was taken away (notification access above all): first in line.
+    var alerts by remember { mutableStateOf(emptyList<app.waynephone.data.HomeAlert>()) }
+    // A permission WayneUI relies on was taken away (notification access above all).
     var needs by remember { mutableStateOf(emptyList<app.waynephone.data.Need>()) }
     var needFixes by remember { mutableIntStateOf(0) }
     val fixNeed = app.waynephone.ui.rememberNeedFixer { needFixes++ }
     LaunchedEffect(screen == Screen.Home, resumes, watch, needFixes) {
         while (screen == Screen.Home) {
             needs = if (app.waynephone.data.Watch.PERMISSIONS in watch) app.waynephone.data.Needs.missing(context, showCalendar) else emptyList()
-            alarmAlerts = app.waynephone.data.AlarmHealth.alerts(context)
-            alerts = needs.map { it.alert } + alarmAlerts + PhoneHelp.read(context).alerts(watch)
+            val today = java.time.LocalDate.now()
+            alerts = app.waynephone.data.homeAlerts(
+                missed = app.waynephone.data.AlarmStore.missed(context).reversed().map { app.waynephone.data.AlarmMath.missedText(it, today) },
+                needs = needs,
+                alarmsMayNotRing = app.waynephone.data.AlarmHealth.problems(context).isNotEmpty(),
+                phone = PhoneHelp.read(context).alerts(watch),
+            )
             delay(3_000)
         }
     }
@@ -271,12 +283,16 @@ private fun Root(homePresses: Int) {
     }
 
     val open: (Unread) -> Unit = { u ->
-        // Only this caller: anyone else who rang stays on home.
-        if (u.missedCall) holdOtherCallers(u)
-        UnreadStore.opened(context, u)
         val sent = u.open?.let { AppLauncher.send(it) } ?: false
-        if (!sent) AppLauncher.launch(context, if (u.voicemail) Defaults.dialer(context) else u.pkg)
+        // Not opened (its app is being updated, say): it stays on home.
+        if (sent || AppLauncher.launch(context, if (u.voicemail) Defaults.dialer(context) else u.pkg, message = true)) {
+            // Only this caller: anyone else who rang stays on home.
+            if (u.missedCall) holdOtherCallers(u)
+            UnreadStore.opened(context, u)
+        }
     }
+    // From a tile or folder: what was waiting there is seen, once the app has opened.
+    val openApp: (String) -> Unit = { pkg -> if (AppLauncher.launch(context, pkg)) UnreadStore.openedApp(context, pkg) }
 
     // A home screen has nowhere to go back to: Back only steps back to home.
     BackHandler(enabled = screen != Screen.Home && screen != Screen.Setup) { screen = Screen.Home }
@@ -292,11 +308,16 @@ private fun Root(homePresses: Int) {
     // A missed call's Call button (home and See all): "Call …?" first, then ring.
     val onCallBack: (Unread) -> Unit = { u -> screen = Screen.ConfirmCall(u.from, u.number.orEmpty(), back = screen, missed = u) }
     fun ring(s: Screen.ConfirmCall, whatsApp: Boolean = false) {
-        if (s.missed == null) return Calls.call(context, s.number, whatsApp)
+        // From the Phone page: calling someone who rang deals with their missed call too.
+        val rang = s.missed ?: Calls.missedFrom(missedCalls, s.number)
         // No signal: the phone app says so, and the caller stays on home to try again.
-        val goesOut = Calls.canGoOut(context, s.missed, whatsApp)
-        holdOtherCallers(s.missed.takeIf { goesOut })
-        app.waynephone.ui.placeCallBack(context, s.missed, done = goesOut, whatsApp = whatsApp)
+        val goesOut = rang != null && Calls.canGoOut(context, rang, whatsApp)
+        val started = if (s.missed != null) app.waynephone.ui.placeCallBack(context, s.missed, whatsApp)
+        else Calls.call(context, s.number, whatsApp)
+        // In time: WayneUI only hears of the phone app clearing its missed calls after this tap is handled.
+        val done = rang.takeIf { goesOut && started }
+        holdOtherCallers(done)
+        done?.let { UnreadStore.opened(context, it) }
     }
 
     // Hi-fi's home is light gray, so the status and nav bar icons go dark there.
@@ -325,12 +346,13 @@ private fun Root(homePresses: Int) {
                             when {
                                 t.kind == TileKind.FOLDER -> screen = Screen.Folder(t.id)
                                 t.kind == TileKind.SETTINGS -> screen = Screen.Help
-                                t.kind == TileKind.PHONE -> { markMissedSeen(); phoneUi.reset(); screen = Screen.Phone }
-                                t.packages.firstOrNull() == AppLauncher.ALL_APPS -> screen = Screen.AllApps
-                                t.packages.isNotEmpty() -> {
-                                    UnreadStore.openedApp(context, t.packages.first())
-                                    AppLauncher.launch(context, t.packages.first())
+                                t.kind == TileKind.PHONE -> {
+                                    val waiting = missedCalls.filter { Calls.waiting(it, Prefs.missedSeen(context), Prefs.missedSeenFrom(context)) }
+                                    phoneUi.reset(if (Calls.shownIn(recentCalls, waiting).isEmpty()) PhoneTab.FAVORITES else PhoneTab.RECENT)
+                                    screen = Screen.Phone
                                 }
+                                t.packages.firstOrNull() == AppLauncher.ALL_APPS -> screen = Screen.AllApps
+                                t.packages.isNotEmpty() -> openApp(t.packages.first())
                             }
                         },
                         onUnread = open,
@@ -339,13 +361,14 @@ private fun Root(homePresses: Int) {
                         onClockTap = { screen = Screen.Clock },
                         onWeatherTap = weatherApp?.let { pkg -> { AppLauncher.launch(context, pkg); Unit } },
                         onDateTap = onDateTap,
-                        alerts = alerts,
+                        alerts = alerts.map { it.text },
                         ringing = ringing?.title,
                         onRinging = { AppLauncher.start(context, Intent(context, RingActivity::class.java)) },
                         onAlertTap = {
-                            when {
-                                needs.isNotEmpty() -> fixNeed(needs.first())
-                                alarmAlerts.isNotEmpty() -> { screen = Screen.Clock }
+                            // Whatever the line he sees is about.
+                            when (alerts.firstOrNull()?.opens) {
+                                app.waynephone.data.AlertOpens.NEED -> needs.firstOrNull()?.let(fixNeed)
+                                app.waynephone.data.AlertOpens.CLOCK -> { screen = Screen.Clock }
                                 else -> { screen = Screen.Help }
                             }
                         },
@@ -358,14 +381,10 @@ private fun Root(homePresses: Int) {
                     if (tile == null) LaunchedEffect(Unit) { screen = Screen.Home }
                     else FolderScreen(tile, unread, onApp = {
                         if (it == AppLauncher.ALL_APPS) screen = Screen.AllApps
-                        else { UnreadStore.openedApp(context, it); AppLauncher.launch(context, it) }
+                        else openApp(it)
                     })
                 }
                 Screen.Phone -> CompositionLocalProvider(LocalDensity provides wayneDensity) {
-                    // Re-read on every visit and return (a call just made shows at the top).
-                    val recent by produceState(emptyList<app.waynephone.data.RecentCall>(), resumes, now) {
-                        value = withContext(Dispatchers.IO) { Calls.recent(context) }
-                    }
                     var contactsGrants by remember { mutableIntStateOf(0) }
                     val canContacts = remember(contactsGrants, resumes) { Calls.canReadContacts(context) }
                     val contacts by produceState(emptyList<app.waynephone.data.Contact>(), canContacts, resumes) {
@@ -378,7 +397,9 @@ private fun Root(homePresses: Int) {
                         state = phoneUi,
                         now = now,
                         favorites = favorites,
-                        recent = recent,
+                        recent = recentCalls,
+                        missed = missedCalls,
+                        onMissedSeen = sawMissed,
                         contacts = contacts,
                         canReadContacts = canContacts,
                         onAllowContacts = { askContacts.launch(android.Manifest.permission.READ_CONTACTS) },
@@ -405,7 +426,7 @@ private fun Root(homePresses: Int) {
                     )
                 }
                 Screen.AllApps -> CompositionLocalProvider(LocalDensity provides wayneDensity) {
-                    AllAppsScreen(onApp = { UnreadStore.openedApp(context, it); AppLauncher.launch(context, it) })
+                    AllAppsScreen(onApp = openApp)
                 }
                 Screen.AllNew -> CompositionLocalProvider(LocalDensity provides wayneDensity) {
                     AllNewScreen(now, unread, onOpen = open)

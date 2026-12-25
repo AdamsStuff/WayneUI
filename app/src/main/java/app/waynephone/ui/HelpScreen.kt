@@ -40,6 +40,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -54,11 +55,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import app.waynephone.AppLauncher
 import app.waynephone.TileColor
 import app.waynephone.data.PhoneHelp
 import app.waynephone.data.Switchable
+import app.waynephone.data.tooQuiet
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /**
  * "Quick Settings": the usual reasons a phone seems broken, each in plain words. Yellow rows are
@@ -79,9 +83,29 @@ fun HelpScreen() {
     }
     val fixNeed = rememberNeedFixer { tick++ }
     var restartSteps by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
 
     fun open(intent: android.content.Intent) {
         if (!AppLauncher.start(context, intent)) Toast.makeText(context, "Couldn't open that", Toast.LENGTH_SHORT).show()
+    }
+
+    fun openDndSettings() {
+        if (!AppLauncher.start(context, PhoneHelp.dndSettings())) open(PhoneHelp.soundSettings())
+    }
+
+    fun turnDndOff() {
+        if (!PhoneHelp.dndOff(context)) {
+            openDndSettings()
+            return
+        }
+        // Android applies it a moment later, or not at all (see dndOff): look again, and if it's
+        // still on and he hasn't left this page, show Android's own switch.
+        scope.launch {
+            delay(500)
+            if (PhoneHelp.read(context).dndOn && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) openDndSettings()
+            tick++
+        }
     }
 
     Column(
@@ -115,7 +139,7 @@ fun HelpScreen() {
             if (s.dndOn) {
                 HelpTile(
                     tile(Icons.Outlined.DoNotDisturbOn, "Do Not Disturb", "On: calls are silent. Tap to turn off", ok = false, action = null) {
-                        if (!PhoneHelp.dndOff(context)) open(PhoneHelp.dndSettings())
+                        turnDndOff()
                         tick++
                     },
                     Modifier.fillMaxWidth(), square = false,
@@ -146,13 +170,19 @@ fun HelpScreen() {
                         else -> Icons.Outlined.NotificationsOff
                     },
                     "Ringer",
-                    when (s.ringerMode) {
-                        AudioManager.RINGER_MODE_NORMAL -> "Ring"
-                        AudioManager.RINGER_MODE_VIBRATE -> "Vibrate"
+                    when {
+                        s.tooQuiet -> "Too quiet"
+                        s.ringerMode == AudioManager.RINGER_MODE_NORMAL -> "Ring"
+                        s.ringerMode == AudioManager.RINGER_MODE_VIBRATE -> "Vibrate"
                         else -> "Off"
                     },
-                    ok = s.ringerMode != AudioManager.RINGER_MODE_SILENT, action = null,
-                ) { PhoneHelp.cycleRinger(context); tick++ },
+                    ok = s.ringerMode != AudioManager.RINGER_MODE_SILENT && !s.tooQuiet, action = null,
+                ) {
+                    // Too quiet: turn it up rather than move on to Vibrate.
+                    if (!s.tooQuiet) PhoneHelp.cycleRinger(context)
+                    else if (!PhoneHelp.ringerOn(context)) open(PhoneHelp.volumePanel())
+                    tick++
+                },
                 tile(Icons.Outlined.AirplanemodeActive, "Airplane mode",
                     if (s.airplaneOn) "On" else "Off",
                     ok = !s.airplaneOn, action = null,
