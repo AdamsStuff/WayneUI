@@ -153,11 +153,12 @@ object UnreadStore {
         publish()
     }
 
-    /** Wayne opened the Phone page, with its list of recent calls. */
-    fun sawCalls(c: Context) {
+    /** Wayne saw these missed calls among the Phone page's recent calls. */
+    fun sawCalls(c: Context, seen: List<Unread>) {
         load(c)
-        if (kept.none { it.missedCall }) return
-        kept = kept.filterNot { it.missedCall }
+        val keys = seen.map { it.key }.toSet()
+        if (kept.none { it.key in keys }) return
+        kept = kept.filter { it.key !in keys }
         publish()
     }
 

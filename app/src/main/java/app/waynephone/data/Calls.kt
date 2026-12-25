@@ -83,11 +83,12 @@ object Calls {
     }
 
     /**
-     * Missed calls the phone still marks as new (not yet seen in the call log), after [since].
+     * Missed calls the phone still marks as new (not yet seen in the call log), after [since]
+     * and not [seen] (see [unseen]).
      * Backs up the notification listener, which doesn't see every phone app's missed-call
      * notification (Samsung's can arrive as a bare group summary, or from another package).
      */
-    fun newMissed(c: Context, since: Long, dialerPkg: String): List<Unread> {
+    fun newMissed(c: Context, since: Long, dialerPkg: String, seen: Map<String, Long>): List<Unread> {
         if (!canReadLog(c)) return emptyList()
         val out = mutableListOf<Unread>()
         runCatching {
@@ -103,7 +104,9 @@ object Calls {
                     val name = cur.getString(1)?.takeIf { it.isNotBlank() }
                         ?: PhoneNumberUtils.formatNumber(number, Locale.getDefault().country)?.takeIf { it.isNotBlank() }
                         ?: number.ifBlank { "Unknown caller" }
-                    out += Unread("calllog|" + cur.getLong(0), dialerPkg, name, "", cur.getLong(3), missedCall = true, open = null, number = number.ifBlank { null })
+                    val u = Unread("calllog|" + cur.getLong(0), dialerPkg, name, "", cur.getLong(3), missedCall = true, open = null, number = number.ifBlank { null })
+                    // Left out here, so calls already seen don't use up the places of older ones that weren't.
+                    if (unseen(listOf(u), seen).isNotEmpty()) out += u
                 }
             }
         }
@@ -122,6 +125,31 @@ object Calls {
     fun unseen(missed: List<Unread>, seen: Map<String, Long>): List<Unread> =
         // By name too: the notification he tapped may have had no number, while the call log does.
         missed.filter { it.time > maxOf(seen[callerKey(it)] ?: 0L, seen[it.from.lowercase()] ?: 0L) }
+
+    /** A notification can be timed at the end of the ringing, the call log's row at the start. */
+    private const val RINGING_MS = 60_000L
+
+    /**
+     * The [missed] calls that [rows] of the Recent tab show. A row stands for all of that caller's calls
+     * up to its time, whatever the newest one was; a call that came in after the rows were read isn't there yet.
+     */
+    fun shownIn(rows: List<RecentCall>, missed: List<Unread>): List<Unread> = missed.filter { u ->
+        rows.any { r ->
+            val slack = if (r.missed && !u.key.startsWith("calllog|")) RINGING_MS else 0L
+            u.time <= r.time + slack && isFrom(u, r.number, r.name)
+        }
+    }
+
+    /** The newest of [missed] that came from [number]. */
+    fun missedFrom(missed: List<Unread>, number: String): Unread? =
+        missed.filter { isFrom(it, number, null) }.maxByOrNull { it.time }
+
+    /** By number when the missed call has one (a notification may put it where the name goes), else by [name]. */
+    private fun isFrom(u: Unread, number: String, name: String?): Boolean {
+        val from = u.number ?: u.from.takeIf { it.none(Char::isLetter) && lastDigits(it) != null }
+        return if (from == null) u.from.equals(name, true)
+        else from == number || lastDigits(from).let { it != null && it == lastDigits(number) }
+    }
 
     /** Whether missed call [u] still needs Wayne: not seen on the Phone page, opened or called back since. */
     fun waiting(u: Unread, missedSeen: Long, seen: Map<String, Long>): Boolean =
