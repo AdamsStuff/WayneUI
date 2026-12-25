@@ -60,6 +60,7 @@ import app.waynephone.AppLauncher
 import app.waynephone.TileColor
 import app.waynephone.data.PhoneHelp
 import app.waynephone.data.Switchable
+import app.waynephone.data.tooQuiet
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -169,13 +170,19 @@ fun HelpScreen() {
                         else -> Icons.Outlined.NotificationsOff
                     },
                     "Ringer",
-                    when (s.ringerMode) {
-                        AudioManager.RINGER_MODE_NORMAL -> "Ring"
-                        AudioManager.RINGER_MODE_VIBRATE -> "Vibrate"
+                    when {
+                        s.tooQuiet -> "Too quiet"
+                        s.ringerMode == AudioManager.RINGER_MODE_NORMAL -> "Ring"
+                        s.ringerMode == AudioManager.RINGER_MODE_VIBRATE -> "Vibrate"
                         else -> "Off"
                     },
-                    ok = s.ringerMode != AudioManager.RINGER_MODE_SILENT, action = null,
-                ) { PhoneHelp.cycleRinger(context); tick++ },
+                    ok = s.ringerMode != AudioManager.RINGER_MODE_SILENT && !s.tooQuiet, action = null,
+                ) {
+                    // Too quiet: turn it up rather than move on to Vibrate.
+                    if (!s.tooQuiet) PhoneHelp.cycleRinger(context)
+                    else if (!PhoneHelp.ringerOn(context)) open(PhoneHelp.volumePanel())
+                    tick++
+                },
                 tile(Icons.Outlined.AirplanemodeActive, "Airplane mode",
                     if (s.airplaneOn) "On" else "Off",
                     ok = !s.airplaneOn, action = null,

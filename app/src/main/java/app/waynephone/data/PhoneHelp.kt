@@ -25,7 +25,37 @@ data class PhoneStatus(
     val mobileDataOn: Boolean,
     val dndOn: Boolean,
     val airplaneOn: Boolean,
+    val ringVolume: Int = 0,
+    val ringMax: Int = 0,
+    /** Notification volume (texts and WhatsApp): separate on One UI, the same as ring on some phones. */
+    val messageVolume: Int = 0,
+    val messageMax: Int = 0,
 )
+
+/** Below about a third of full. */
+internal fun volumeLow(volume: Int, max: Int) = volume * 3 < max
+
+/** Below half: what [PhoneHelp.ringerOn] turns up, so everything [volumeLow] flags, and never downward. */
+internal fun volumeNeedsRaise(volume: Int, max: Int) = volume * 2 < max
+
+/** About 3/4 of full. */
+internal fun raisedVolume(max: Int) = (max * 3 + 3) / 4
+
+/**
+ * With the ringer on Ring, the one line for a volume too quiet to notice, ring first. Nothing
+ * during Do Not Disturb, when muted volumes can read 0.
+ */
+fun PhoneStatus.lowSound(): String? = when {
+    ringerMode != AudioManager.RINGER_MODE_NORMAL || dndOn -> null
+    volumeLow(ringVolume, ringMax) -> "Ringer volume is low"
+    !volumeLow(messageVolume, messageMax) -> null
+    messageVolume == 0 -> "Message sound is off"
+    else -> "Message sound is low"
+}
+
+/** Set to Ring, yet calls or messages would be missed: the Ringer tile says so and a tap turns them up. */
+val PhoneStatus.tooQuiet: Boolean
+    get() = ringerMode == AudioManager.RINGER_MODE_NORMAL && !dndOn && (!ringerOn || lowSound() != null)
 
 /**
  * Reads phone state and fixes what an app is allowed to fix. Android doesn't let apps flip
@@ -59,6 +89,10 @@ object PhoneHelp {
             dndOn = nm != null && nm.currentInterruptionFilter != NotificationManager.INTERRUPTION_FILTER_ALL &&
                 nm.currentInterruptionFilter != NotificationManager.INTERRUPTION_FILTER_UNKNOWN,
             airplaneOn = Settings.Global.getInt(c.contentResolver, Settings.Global.AIRPLANE_MODE_ON, 0) == 1,
+            ringVolume = audio?.getStreamVolume(AudioManager.STREAM_RING) ?: 0,
+            ringMax = audio?.getStreamMaxVolume(AudioManager.STREAM_RING) ?: 0,
+            messageVolume = audio?.getStreamVolume(AudioManager.STREAM_NOTIFICATION) ?: 0,
+            messageMax = audio?.getStreamMaxVolume(AudioManager.STREAM_NOTIFICATION) ?: 0,
         )
     }
 
@@ -67,13 +101,15 @@ object PhoneHelp {
     fun airplaneSettings() = Intent(Settings.ACTION_AIRPLANE_MODE_SETTINGS)
     fun volumePanel() = Intent(Settings.Panel.ACTION_VOLUME)
 
-    /** Ringer to normal and, if it was turned all the way down, to about 3/4 volume. False if not allowed. */
+    /** Ringer to normal, and ring and message volume to about 3/4 where below half. False if not allowed. */
     fun ringerOn(c: Context): Boolean = runCatching {
         val audio = c.getSystemService(AudioManager::class.java) ?: return false
         audio.ringerMode = AudioManager.RINGER_MODE_NORMAL
-        val max = audio.getStreamMaxVolume(AudioManager.STREAM_RING)
-        if (audio.getStreamVolume(AudioManager.STREAM_RING) < max / 2) {
-            audio.setStreamVolume(AudioManager.STREAM_RING, (max * 3 + 3) / 4, AudioManager.FLAG_SHOW_UI)
+        listOf(AudioManager.STREAM_RING, AudioManager.STREAM_NOTIFICATION).forEach { stream ->
+            val max = audio.getStreamMaxVolume(stream)
+            if (volumeNeedsRaise(audio.getStreamVolume(stream), max)) {
+                audio.setStreamVolume(stream, raisedVolume(max), AudioManager.FLAG_SHOW_UI)
+            }
         }
         audio.ringerMode == AudioManager.RINGER_MODE_NORMAL
     }.getOrDefault(false)
@@ -287,13 +323,15 @@ fun PhoneStatus.alerts(watch: Set<Watch>): List<String> = buildList {
     if (Watch.AIRPLANE in watch && airplaneOn) add("Airplane mode is on")
     // Silences calls and texts even with the ringer on Ring, so the ringer alert can't catch it.
     if (Watch.DND in watch && dndOn) add("Do Not Disturb is on")
-    if (Watch.RINGER in watch && !ringerOn) add(
-        when (ringerMode) {
-            AudioManager.RINGER_MODE_VIBRATE -> "Ringer is on vibrate"
-            AudioManager.RINGER_MODE_SILENT -> "Ringer is off"
-            else -> "Ringer volume is all the way down"
-        },
-    )
+    if (Watch.RINGER in watch) {
+        if (!ringerOn) add(
+            when (ringerMode) {
+                AudioManager.RINGER_MODE_VIBRATE -> "Ringer is on vibrate"
+                AudioManager.RINGER_MODE_SILENT -> "Ringer is off"
+                else -> "Ringer volume is all the way down"
+            },
+        ) else lowSound()?.let { add(it) }
+    }
     // In airplane mode these are off too; one line for that is enough.
     if (!airplaneOn) {
         if (Watch.WIFI in watch && !wifiOn) add("Wi-Fi is off")
