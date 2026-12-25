@@ -114,7 +114,13 @@ object PhoneHelp {
     /** Android's Do Not Disturb page (One UI: Modes), for turning it off by hand. */
     fun dndSettings() = Intent("android.settings.ZEN_MODE_SETTINGS")
 
-    /** Turns Do Not Disturb off. False if not allowed. */
+    /** The general sound page, if the Do Not Disturb one won't open. */
+    fun soundSettings() = Intent(Settings.ACTION_SOUND_SETTINGS)
+
+    /**
+     * Asks Android to turn Do Not Disturb off. False if not allowed. True doesn't mean it's off:
+     * on Android 15+ one that the user or a Samsung mode turned on stays on, so check again shortly.
+     */
     fun dndOff(c: Context): Boolean = runCatching {
         val nm = c.getSystemService(NotificationManager::class.java) ?: return false
         if (!nm.isNotificationPolicyAccessGranted) return false
