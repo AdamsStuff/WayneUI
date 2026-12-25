@@ -277,7 +277,7 @@ class RestartHelper : AccessibilityService() {
             if (n == null || depth > 30) return
             val desc = n.contentDescription?.toString()?.lowercase()?.trim()
             val text = n.text?.toString()?.lowercase()?.trim()
-            if (!waTapped && desc in WA_CALL_BUTTONS) found += n
+            if (!waTapped && desc != null && isWaCallButton(desc)) found += n
             if (waTapped && text != null && "voice call" in text && "?" in text) asksToCall = true
             if (waTapped && text in WA_CONFIRM) found += n
             for (i in 0 until n.childCount) walk(n.getChild(i), depth + 1)
@@ -324,7 +324,10 @@ class RestartHelper : AccessibilityService() {
 
         private const val WHATSAPP_PKG = "com.whatsapp"
         /** WhatsApp's chat-screen call button, by its spoken label (varies by version). */
-        private val WA_CALL_BUTTONS = setOf("voice call", "audio call")
+        private val WA_CALL_BUTTONS = setOf("voice call", "audio call", "call", "phone call")
+        /** "Voice call", "Audio call", "Call", or a longer label with those words; never the video call button. */
+        internal fun isWaCallButton(desc: String): Boolean =
+            "video" !in desc && (desc in WA_CALL_BUTTONS || "voice call" in desc || "audio call" in desc)
         private val WA_CONFIRM = setOf("call", "voice call", "start call")
         @Volatile private var waUntil = 0L
         @Volatile private var waTapped = false
