@@ -2,5 +2,5 @@
 <resources>
     <string name="app_name">WayneUI</string>
     <string name="restart_helper">WayneUI restart button</string>
-    <string name="restart_helper_description">Lets WayneUI\'s Quick Settings restart the phone and switch Wi-Fi, mobile data and airplane mode with one tap. It opens the power menu, or taps that one switch in Android\'s own settings panel right after Quick Settings opens it. It doesn\'t read or change anything else.</string>
+    <string name="restart_helper_description">Lets WayneUI\'s Quick Settings restart the phone and switch Wi-Fi, mobile data and airplane mode with one tap. It opens the power menu, or taps that one switch in Android\'s own settings panel right after Quick Settings opens it. For a WhatsApp call from the Phone page, it taps the call button in the WhatsApp chat WayneUI just opened. It doesn\'t read or change anything else.</string>
 </resources>
