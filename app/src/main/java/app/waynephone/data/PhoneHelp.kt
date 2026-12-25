@@ -215,6 +215,7 @@ class RestartHelper : AccessibilityService() {
 
     override fun onAccessibilityEvent(event: android.view.accessibility.AccessibilityEvent?) {
         if (event?.packageName == packageName) return
+        if (event?.packageName == WHATSAPP_PKG && System.currentTimeMillis() < waUntil) { tapWhatsApp(); return }
         if (confirming) {
             // Turning mobile data off asks "Turn off mobile data?" first. Back would cancel it
             // (the bug in Adam's 2026-12-04 recording), so tap its confirm button, then close.
@@ -263,6 +264,34 @@ class RestartHelper : AccessibilityService() {
 
     override fun onInterrupt() = Unit
 
+    /**
+     * In the WhatsApp chat WayneUI just opened: tap its voice call button, then the "Call" of a
+     * "Start voice call?" question if one shows. Only for a few seconds after Wayne's tap.
+     */
+    private fun tapWhatsApp() {
+        val root = rootInActiveWindow ?: return
+        if (root.packageName != WHATSAPP_PKG) return
+        val found = mutableListOf<android.view.accessibility.AccessibilityNodeInfo>()
+        var asksToCall = false
+        fun walk(n: android.view.accessibility.AccessibilityNodeInfo?, depth: Int) {
+            if (n == null || depth > 30) return
+            val desc = n.contentDescription?.toString()?.lowercase()?.trim()
+            val text = n.text?.toString()?.lowercase()?.trim()
+            if (!waTapped && desc in WA_CALL_BUTTONS) found += n
+            if (waTapped && text != null && "voice call" in text && "?" in text) asksToCall = true
+            if (waTapped && text in WA_CONFIRM) found += n
+            for (i in 0 until n.childCount) walk(n.getChild(i), depth + 1)
+        }
+        walk(root, 0)
+        if (waTapped && !asksToCall) return
+        val node = found.firstOrNull() ?: return
+        var c: android.view.accessibility.AccessibilityNodeInfo? = node
+        while (c != null && !c.isClickable) c = c.parent
+        if (c?.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK) != true) return
+        if (waTapped) waUntil = 0L
+        else { waTapped = true; waUntil = System.currentTimeMillis() + 3_000 }
+    }
+
     /** The checkable switch whose row mentions [t]; or the only switch on a Wi-Fi panel. */
     private fun findSwitch(root: android.view.accessibility.AccessibilityNodeInfo, t: Switchable): android.view.accessibility.AccessibilityNodeInfo? {
         val switches = mutableListOf<android.view.accessibility.AccessibilityNodeInfo>()
@@ -292,6 +321,23 @@ class RestartHelper : AccessibilityService() {
         @Volatile private var pendingUntil = 0L
         @Volatile private var confirming = false
         private val CONFIRM_WORDS = setOf("turn off", "ok", "turn off data", "turn off mobile data")
+
+        private const val WHATSAPP_PKG = "com.whatsapp"
+        /** WhatsApp's chat-screen call button, by its spoken label (varies by version). */
+        private val WA_CALL_BUTTONS = setOf("voice call", "audio call")
+        private val WA_CONFIRM = setOf("call", "voice call", "start call")
+        @Volatile private var waUntil = 0L
+        @Volatile private var waTapped = false
+
+        /** Whether the helper is on, so it can start a WhatsApp call by itself. */
+        val isOn get() = instance != null
+
+        /** Tap the voice call button in the WhatsApp chat that opens within a few seconds. */
+        fun expectWhatsAppCall() {
+            if (instance == null) return
+            waTapped = false
+            waUntil = System.currentTimeMillis() + 8_000
+        }
 
         fun powerMenu(): Boolean = instance?.performGlobalAction(GLOBAL_ACTION_POWER_DIALOG) == true
 

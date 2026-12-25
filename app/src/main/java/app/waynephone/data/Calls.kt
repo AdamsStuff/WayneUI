@@ -1,7 +1,6 @@
 package app.waynephone.data
 
 import android.Manifest
-import android.content.ContentUris
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -228,40 +227,42 @@ object Calls {
     private const val WA_VOICE = "vnd.android.cursor.item/vnd.com.whatsapp.voip.call"
 
     /**
-     * The intent that starts a WhatsApp voice call to [number], when that number is on WhatsApp in the
-     * contacts (then "Call …?" offers both). Null means phone calls only.
-     * Not an official WhatsApp feature, so any failure just falls back to the phone.
+     * Opens [number]'s WhatsApp chat and has the helper (see [RestartHelper.expectWhatsAppCall]) tap its
+     * voice call button; without the helper, or if WhatsApp's layout changed, Wayne is left on the chat.
+     * WhatsApp ignores the address book's "Voice call" row now (it just opens), so this replaces it.
      */
     fun whatsAppCall(c: Context, number: String): Intent? {
+        val id = whatsAppId(c, number) ?: return null
+        return Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/$id")).setPackage(WHATSAPP)
+    }
+
+    /**
+     * [number]'s WhatsApp number in full international form, when it's on WhatsApp in the contacts
+     * (then "Call …?" offers both). Null means phone calls only.
+     */
+    fun whatsAppId(c: Context, number: String): String? {
         if (number.isBlank() || !canReadContacts(c)) return null
         val want = lastDigits(number) ?: return null
         return runCatching {
             c.contentResolver.query(
                 ContactsContract.Data.CONTENT_URI,
-                arrayOf(ContactsContract.Data._ID, ContactsContract.Data.DATA1),
+                arrayOf(ContactsContract.Data.DATA1),
                 "${ContactsContract.Data.MIMETYPE} = ?", arrayOf(WA_VOICE), null,
             )?.use { cur ->
                 while (cur.moveToNext()) {
                     // DATA1 is the WhatsApp id, e.g. "15551234567@s.whatsapp.net".
-                    if (lastDigits(cur.getString(1)?.substringBefore('@')) == want) {
-                        return@runCatching Intent(Intent.ACTION_VIEW)
-                            .setDataAndType(ContentUris.withAppendedId(ContactsContract.Data.CONTENT_URI, cur.getLong(0)), WA_VOICE)
-                            .setPackage(WHATSAPP)
-                    }
+                    val id = cur.getString(0)?.substringBefore('@')?.filter(Char::isDigit)
+                    if (lastDigits(id) == want) return@runCatching id
                 }
                 null
             }
         }.getOrNull()
     }
 
-    /**
-     * Starts it the way the Contacts app does: from our own activity, without NEW_TASK. With NEW_TASK
-     * Android just brings WhatsApp's open task to the front and the call screen never starts.
-     */
-    private fun startWhatsAppCall(c: Context, intent: Intent): Boolean = runCatching {
-        if (c is android.app.Activity) c.startActivity(intent) else c.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-        true
-    }.getOrDefault(false)
+    private fun startWhatsAppCall(c: Context, intent: Intent): Boolean {
+        RestartHelper.expectWhatsAppCall()
+        return AppLauncher.start(c, intent)
+    }
 
     /** The last 10 digits, enough to match "+1 (555) 123-4567" with "5551234567"; null if too short to trust. */
     fun lastDigits(number: String?): String? =
