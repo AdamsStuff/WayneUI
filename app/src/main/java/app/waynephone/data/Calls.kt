@@ -190,12 +190,13 @@ object Calls {
     /**
      * Rings [number] straight away when allowed (Wayne already said yes), else opens the keypad with it filled in.
      * With [whatsApp] (Wayne picked "WhatsApp call"), a WhatsApp call instead, if that still works.
+     * False if nothing would open.
      */
-    fun call(c: Context, number: String, whatsApp: Boolean = false) {
-        if (whatsApp) whatsAppCall(c, number)?.let { if (startWhatsAppCall(c, it)) return }
+    fun call(c: Context, number: String, whatsApp: Boolean = false): Boolean {
+        if (whatsApp) whatsAppCall(c, number)?.let { if (startWhatsAppCall(c, it)) return true }
         val uri = Uri.parse("tel:" + Uri.encode(number))
-        if (canCall(c) && AppLauncher.start(c, Intent(Intent.ACTION_CALL, uri))) return
-        AppLauncher.start(c, Intent(Intent.ACTION_DIAL, uri))
+        if (canCall(c) && AppLauncher.start(c, Intent(Intent.ACTION_CALL, uri))) return true
+        return AppLauncher.start(c, Intent(Intent.ACTION_DIAL, uri))
     }
 
     /** Whether the phone is on its network, as last reported to [watchService]. Not in airplane mode; the signal bars can be out of date. */

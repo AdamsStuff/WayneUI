@@ -69,7 +69,7 @@ class NavigationTest : WayneTest() {
         see("Text messages")
         see("Nothing new")
         // WhatsApp isn't installed on the test phone: tapping it must not crash or leave the folder.
-        tap("whatsapp")
+        tap("WhatsApp")
         see("Text messages")
         pressBack()
         assertHome()

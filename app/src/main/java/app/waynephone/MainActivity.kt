@@ -280,12 +280,16 @@ private fun Root(homePresses: Int) {
     }
 
     val open: (Unread) -> Unit = { u ->
-        // Only this caller: anyone else who rang stays on home.
-        if (u.missedCall) holdOtherCallers(u)
-        UnreadStore.opened(context, u)
         val sent = u.open?.let { AppLauncher.send(it) } ?: false
-        if (!sent) AppLauncher.launch(context, if (u.voicemail) Defaults.dialer(context) else u.pkg)
+        // Not opened (its app is being updated, say): it stays on home.
+        if (sent || AppLauncher.launch(context, if (u.voicemail) Defaults.dialer(context) else u.pkg, message = true)) {
+            // Only this caller: anyone else who rang stays on home.
+            if (u.missedCall) holdOtherCallers(u)
+            UnreadStore.opened(context, u)
+        }
     }
+    // From a tile or folder: what was waiting there is seen, once the app has opened.
+    val openApp: (String) -> Unit = { pkg -> if (AppLauncher.launch(context, pkg)) UnreadStore.openedApp(context, pkg) }
 
     // A home screen has nowhere to go back to: Back only steps back to home.
     BackHandler(enabled = screen != Screen.Home && screen != Screen.Setup) { screen = Screen.Home }
@@ -301,17 +305,16 @@ private fun Root(homePresses: Int) {
     // A missed call's Call button (home and See all): "Call …?" first, then ring.
     val onCallBack: (Unread) -> Unit = { u -> screen = Screen.ConfirmCall(u.from, u.number.orEmpty(), back = screen, missed = u) }
     fun ring(s: Screen.ConfirmCall, whatsApp: Boolean = false) {
-        if (s.missed == null) {
-            // From the Phone page. Calling someone who rang deals with their missed call; the others stay on home.
-            val rang = Calls.missedFrom(missedCalls, s.number)?.takeIf { Calls.canGoOut(context, it, whatsApp) }
-            holdOtherCallers(rang)
-            rang?.let { UnreadStore.opened(context, it) }
-            return Calls.call(context, s.number, whatsApp)
-        }
+        // From the Phone page: calling someone who rang deals with their missed call too.
+        val rang = s.missed ?: Calls.missedFrom(missedCalls, s.number)
         // No signal: the phone app says so, and the caller stays on home to try again.
-        val goesOut = Calls.canGoOut(context, s.missed, whatsApp)
-        holdOtherCallers(s.missed.takeIf { goesOut })
-        app.waynephone.ui.placeCallBack(context, s.missed, done = goesOut, whatsApp = whatsApp)
+        val goesOut = rang != null && Calls.canGoOut(context, rang, whatsApp)
+        val started = if (s.missed != null) app.waynephone.ui.placeCallBack(context, s.missed, whatsApp)
+        else Calls.call(context, s.number, whatsApp)
+        // In time: WayneUI only hears of the phone app clearing its missed calls after this tap is handled.
+        val done = rang.takeIf { goesOut && started }
+        holdOtherCallers(done)
+        done?.let { UnreadStore.opened(context, it) }
     }
 
     // Hi-fi's home is light gray, so the status and nav bar icons go dark there.
@@ -346,10 +349,7 @@ private fun Root(homePresses: Int) {
                                     screen = Screen.Phone
                                 }
                                 t.packages.firstOrNull() == AppLauncher.ALL_APPS -> screen = Screen.AllApps
-                                t.packages.isNotEmpty() -> {
-                                    UnreadStore.openedApp(context, t.packages.first())
-                                    AppLauncher.launch(context, t.packages.first())
-                                }
+                                t.packages.isNotEmpty() -> openApp(t.packages.first())
                             }
                         },
                         onUnread = open,
@@ -377,7 +377,7 @@ private fun Root(homePresses: Int) {
                     if (tile == null) LaunchedEffect(Unit) { screen = Screen.Home }
                     else FolderScreen(tile, unread, onApp = {
                         if (it == AppLauncher.ALL_APPS) screen = Screen.AllApps
-                        else { UnreadStore.openedApp(context, it); AppLauncher.launch(context, it) }
+                        else openApp(it)
                     })
                 }
                 Screen.Phone -> CompositionLocalProvider(LocalDensity provides wayneDensity) {
@@ -422,7 +422,7 @@ private fun Root(homePresses: Int) {
                     )
                 }
                 Screen.AllApps -> CompositionLocalProvider(LocalDensity provides wayneDensity) {
-                    AllAppsScreen(onApp = { UnreadStore.openedApp(context, it); AppLauncher.launch(context, it) })
+                    AllAppsScreen(onApp = openApp)
                 }
                 Screen.AllNew -> CompositionLocalProvider(LocalDensity provides wayneDensity) {
                     AllNewScreen(now, unread, onOpen = open)

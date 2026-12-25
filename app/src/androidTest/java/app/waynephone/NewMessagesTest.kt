@@ -31,8 +31,9 @@ class NewMessagesTest : WayneTest() {
 
     @Test
     fun tappingAMessageDoesNotCrashOrLeaveHomeStuck() {
-        arrive(message("Linda", "Dinner at 6?"))
-        // WhatsApp isn't installed here, so this shows "Couldn't open that" and stays on home.
+        // Its notification is gone, so home's own copy is all there is.
+        instrumentation.runOnMainSync { UnreadStore.keep(ctx, message("Linda", "Dinner at 6?")) }
+        // WhatsApp isn't installed here, so this shows "WhatsApp can't open right now" and the message stays.
         tap("Linda")
         assertHome()
         see("Linda")
