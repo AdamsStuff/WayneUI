@@ -78,7 +78,7 @@ class StressNewRule : StartStress() {
     private val updates = QueuedUpdates()
     @OptIn(ExperimentalTestApi::class)
     private val r = createEmptyComposeRule(updates.dispatcher)
-    @get:Rule val rules: RuleChain = RuleChain.outerRule(r).around(updates.runWhenIdle(r))
+    @get:Rule val rules: RuleChain = RuleChain.outerRule(updates.runWhenIdle(r)).around(r)
     override fun settle() = r.waitForIdle()
 }
 

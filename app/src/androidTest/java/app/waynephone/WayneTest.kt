@@ -79,7 +79,7 @@ abstract class WayneTest(
     val compose = createAndroidComposeRule<MainActivity>(updates.dispatcher)
 
     @get:Rule
-    val rules: RuleChain = RuleChain.outerRule(freshPhone).around(IntentsRule()).around(compose).around(updates.runWhenIdle(compose))
+    val rules: RuleChain = RuleChain.outerRule(freshPhone).around(IntentsRule()).around(updates.runWhenIdle(compose)).around(compose)
 
     @Before
     fun stubOtherApps() {
