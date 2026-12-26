@@ -21,6 +21,7 @@ calls and texts. The #1 job: he must not miss texts or calls.
 - `data/PhoneHelp.kt` phone state + fixes for the Quick Settings page (`ui/HelpScreen.kt`).
 - `data/WayneAlarms.kt` WayneUI's own alarms (3 slots) and timer: scheduling, restart handling, home warnings; `data/RingService.kt` + `RingActivity.kt` ring them with a full-screen Stop page over the lock screen (replaces Samsung Clock's swipe screen; medication alarms, so reliability first).
 - `data/Calls.kt` favorites, recent calls, contacts and calling for the Phone page (`ui/PhoneScreen.kt`: Favorites/Recent/Keypad/Contacts tabs, no scrolling, and the "Call …?" confirm).
+- `Tour.kt` the guided tour's steps and wording, `ui/TourScreen.kt` shows them over the real pages; `Modifier.tourSpot(name)` marks a part it can light up. When a page changes, check its tour step still says the truth.
 - `ui/`: HomeScreen, PhoneScreen, FolderScreen (+ AllNewScreen), HelpScreen, SetupScreen (Home Screen Configuration), Palette.
 
 ## Commands

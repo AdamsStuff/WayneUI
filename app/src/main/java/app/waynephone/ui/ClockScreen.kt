@@ -222,7 +222,7 @@ private fun ColumnScope.AlarmsTab(
         Text(line, color = Palette.Soft, fontSize = 22.sp, fontWeight = FontWeight.Bold, lineHeight = 27.sp, modifier = Modifier.padding(horizontal = 6.dp))
     }
     if (alarms.isNotEmpty()) {
-        Column(Modifier.fillMaxWidth().background(Palette.AlarmList, RoundedCornerShape(20.dp))) {
+        Column(Modifier.fillMaxWidth().tourSpot("alarms").background(Palette.AlarmList, RoundedCornerShape(20.dp))) {
             alarms.forEachIndexed { i, a ->
                 if (i > 0) Box(Modifier.fillMaxWidth().height(2.dp).background(Palette.AlarmPanelLine))
                 AlarmRow(a, orange, onOpen = { onOpen(a) }, onToggle = { onToggle(a) })
@@ -230,7 +230,9 @@ private fun ColumnScope.AlarmsTab(
         }
     }
     AlarmMath.freeSlot(alarms)?.let { slot ->
-        BigButton("Add alarm", Palette.Card, Palette.CardBorder, orange.mark, icon = Icons.Filled.Add) { onAdd(slot) }
+        Box(if (alarms.isEmpty()) Modifier.tourSpot("alarms") else Modifier) {
+            BigButton("Add alarm", Palette.Card, Palette.CardBorder, orange.mark, icon = Icons.Filled.Add) { onAdd(slot) }
+        }
     }
 }
 
