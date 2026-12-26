@@ -24,7 +24,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AirplanemodeActive
 import androidx.compose.material.icons.outlined.DoNotDisturbOn
-import androidx.compose.material.icons.outlined.Explore
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.RestartAlt
 import androidx.compose.material.icons.outlined.NotificationsActive
@@ -70,7 +69,7 @@ import kotlinx.coroutines.launch
  * problems; tapping one fixes it, or opens Android's own switch where an app isn't allowed to.
  */
 @Composable
-fun HelpScreen(onTour: () -> Unit = {}) {
+fun HelpScreen() {
     val context = LocalContext.current
     var tick by remember { mutableIntStateOf(0) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { tick++ }
@@ -197,10 +196,6 @@ fun HelpScreen(onTour: () -> Unit = {}) {
                 tile(Icons.Outlined.Settings, "Settings", "All settings", ok = true, action = null) {
                     open(android.content.Intent(android.provider.Settings.ACTION_SETTINGS))
                 },
-            )
-            HelpTile(
-                tile(Icons.Outlined.Explore, "Take the tour", "How this phone works, 3 minutes", ok = true, action = null) { onTour() },
-                Modifier.fillMaxWidth(), square = false,
             )
             if (restartSteps) {
                 // No restart helper turned on: say how to do it by hand (A54: side key + volume down).
