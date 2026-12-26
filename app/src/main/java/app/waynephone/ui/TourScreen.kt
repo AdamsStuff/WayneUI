@@ -202,10 +202,11 @@ private fun Page(page: TourPage, now: Long, weather: Weather?, tiles: List<Tile>
                 )
             }
             val events = remember {
-                val hour = 60 * MIN
+                val today = java.time.LocalDate.now()
+                fun at(days: Long, hour: Int) = today.plusDays(days).atTime(hour, 0).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
                 listOf(
-                    Event(1, "Lunch with Alice", start + 26 * hour, start + 27 * hour, false),
-                    Event(2, "Dentist", start + 50 * hour, start + 51 * hour, false),
+                    Event(1, "Lunch with Alice", at(1, 12), at(1, 13), false),
+                    Event(2, "Dentist", at(2, 10), at(2, 11), false),
                 )
             }
             HomeScreen(

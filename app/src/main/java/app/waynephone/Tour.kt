@@ -47,7 +47,7 @@ object Tour {
         add(
             TourStep(
                 TourPage.CLOCK, "alarms", "Setting an alarm",
-                if (hasAlarms) "Tap an alarm to change it, then tap Save alarm. Nothing changes until you save."
+                if (hasAlarms) "Tap an alarm to change it, then tap Save alarm."
                 else "Tap Add alarm, choose the time, then tap Save alarm.",
             ),
         )
