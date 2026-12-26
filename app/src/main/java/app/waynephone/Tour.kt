@@ -30,7 +30,7 @@ object Tour {
         add(TourStep(TourPage.HOME_QUIET, null, "Welcome", "This is a tour of your home screen. It takes about three minutes. Nothing here will call or message anyone."))
         add(TourStep(TourPage.HOME_BUSY, "new", "New messages and calls", "They appear here and stay until you open them. Tap one to read it and reply. (These two are examples.)"))
         add(TourStep(TourPage.HOME_BUSY, "call-back", "Calling back", "A missed call has a green phone button. Tap it to call that person back."))
-        add(TourStep(TourPage.CONFIRM_CALL, "call-buttons", "It always asks first", "No call starts until you choose here. People on WhatsApp have both buttons. Cancel goes back."))
+        add(TourStep(TourPage.CONFIRM_CALL, "call-buttons", "It always asks first", "Phone call rings them. WhatsApp call opens your chat with them: tap the call button at the top there. Cancel goes back."))
         if (phone != null) {
             add(TourStep(TourPage.HOME_QUIET, tileSpot(phone), "Making a call", "To call someone, tap ${phone.label}."))
             add(TourStep(TourPage.PHONE, "favorite", "Your favorites", "The people you call most are here. Tap a name to call."))
