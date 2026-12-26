@@ -2,8 +2,6 @@ package app.waynephone.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -71,6 +69,9 @@ private val Round16 = RoundedCornerShape(16.dp)
 /** People listed on home before the "See all" button. */
 private const val MAX_UNREAD = 3
 
+/** How long family holds the date to open Setup. Long, so Wayne never lands there by accident. */
+const val SETUP_HOLD_MS = 7_000L
+
 @Composable
 fun HomeScreen(
     now: Long,
@@ -87,8 +88,8 @@ fun HomeScreen(
     /** Opens the alarms and timer page. */
     onClockTap: () -> Unit,
     onWeatherTap: (() -> Unit)?,
-    /** Hidden: seven quick taps on the date open Setup. */
-    onDateTap: () -> Unit,
+    /** Hidden: holding the date for 7 seconds opens Setup. */
+    onDateHold: () -> Unit,
     /** Watched settings that aren't as expected ("Wi-Fi is off"); empty hides the alert. */
     alerts: List<String> = emptyList(),
     /** Opens Quick Settings, where each one can be fixed. */
@@ -126,7 +127,7 @@ fun HomeScreen(
         else -> 1
     }.coerceAtMost(events?.size ?: 0)
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Clock(now, zone, weather, onClockTap, onWeatherTap, onDateTap)
+        Clock(now, zone, weather, onClockTap, onWeatherTap, onDateHold)
         if (ringing != null) RingingCard(ringing, onRinging)
         else if (alerts.isNotEmpty()) SettingsAlert(alerts, onAlertTap)
         if (groups.isEmpty()) {
@@ -148,7 +149,7 @@ fun HomeScreen(
 }
 
 @Composable
-private fun Clock(now: Long, zone: ZoneId, weather: Weather?, onClockTap: () -> Unit, onWeatherTap: (() -> Unit)?, onDateTap: () -> Unit) {
+private fun Clock(now: Long, zone: ZoneId, weather: Weather?, onClockTap: () -> Unit, onWeatherTap: (() -> Unit)?, onDateHold: () -> Unit) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 2.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             // The time is a button: alarms and timer.
@@ -184,8 +185,8 @@ private fun Clock(now: Long, zone: ZoneId, weather: Weather?, onClockTap: () -> 
         Text(
             TimeText.date(now, zone), color = Palette.HomeSoft, fontSize = 26.sp, fontWeight = FontWeight.Bold,
             modifier = Modifier
-                .padding(horizontal = 4.dp)
-                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onDateTap),
+                .longHold(SETUP_HOLD_MS, onDateHold)
+                .padding(horizontal = 4.dp),
         )
     }
 }

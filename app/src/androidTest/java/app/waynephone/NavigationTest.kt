@@ -37,6 +37,15 @@ class NavigationTest : WayneTest() {
     }
 
     @Test
+    fun holdingTheDateOpensSetup() {
+        assertHome()
+        holdDate(5_000)
+        assertHome()
+        holdDate()
+        see("Done")
+    }
+
+    @Test
     fun quickSettingsEveryTile() {
         tap("Settings")
         see("Quick Settings")

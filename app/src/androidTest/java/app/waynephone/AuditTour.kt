@@ -301,12 +301,12 @@ class AuditTour : WayneTest() {
         }
         stop("setup") {
             assertHome()
-            tapDate(7)
+            holdDate()
             see("Done")
             shotsWhileScrolling("setup")
         }
         stop("setup-home-tiles") {
-            tapDate(7)
+            holdDate()
             see("Done")
             tap("Home tiles")
             shot("setup-home-tiles")

@@ -67,7 +67,7 @@ object AppLauncher {
                 .onSuccess { return true }
         }
         val say = if (message) "${label(c, pkg)} can't open right now. Try again in a minute."
-        else "Couldn't open that. Check the tile in Settings (tap the date 7 times)."
+        else "Couldn't open that. Check the tile in Settings (hold the date for 7 seconds)."
         Toast.makeText(c, say, Toast.LENGTH_LONG).show()
         return false
     }

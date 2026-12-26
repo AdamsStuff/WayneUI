@@ -6,6 +6,7 @@ calls and texts. The #1 job: he must not miss texts or calls.
 
 ## Design rules
 - Taps only: no long-press, double-tap or swipe gestures for Wayne. Every tap buzzes and shows a press.
+  (Family only: holding the date for 7 seconds opens Home Screen Configuration.)
 - Big: text at least ~20 sp at the 400 dp design width; tiles and rows at least ~72 dp tall.
 - Wayne-facing screens are laid out at a 400 dp design width and scaled to the real screen,
   with fontScale fixed at 1 (his system font is maxed). See `DESIGN_WIDTH_DP` in MainActivity.
