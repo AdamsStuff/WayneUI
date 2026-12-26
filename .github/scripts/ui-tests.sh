@@ -27,7 +27,7 @@ echo "Screen: $(adb shell wm size | tr -d '\r') $(adb shell wm density | tr -d '
 # ---- Screen tests ----
 adb logcat -c || true
 status=0
-./gradlew :app:connectedDebugAndroidTest --stacktrace -Pandroid.testInstrumentationRunnerArguments.notClass=app.waynephone.StressOldRule,app.waynephone.StressRealApp || status=$?
+./gradlew :app:connectedDebugAndroidTest --stacktrace || status=$?
 adb logcat -d > "$OUT/logcat-screen-tests.txt" || true
 # Seconds per test, and any failures, straight into the log.
 python3 - <<'PY' || true
