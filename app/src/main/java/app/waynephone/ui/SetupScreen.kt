@@ -88,7 +88,7 @@ import java.util.UUID
 
 /**
  * Settings (Home Screen Configuration): a short menu whose rows open pages for what each tile opens, folders, which apps count as "new", weather
- * and the calendar. Sized for normal eyes; opened by tapping the date 7 times.
+ * and the calendar. Sized for normal eyes; opened by holding the date for 7 seconds.
  */
 @Composable
 fun SetupScreen(
@@ -200,7 +200,7 @@ fun SetupScreen(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("Settings", color = Palette.Text, fontSize = 28.sp, fontWeight = FontWeight.Bold)
-                    Text("For family. Opened by tapping the date 7 times.", color = Palette.Muted, fontSize = 15.sp)
+                    Text("For family. Opened by holding the date for 7 seconds.", color = Palette.Muted, fontSize = 15.sp)
                 }
                 Button(onClick = onDone, colors = ButtonDefaults.buttonColors(containerColor = Palette.Accent, contentColor = Palette.OnAccent)) {
                     Text("Done", fontSize = 18.sp, fontWeight = FontWeight.Bold)
