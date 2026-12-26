@@ -109,7 +109,6 @@ fun SetupScreen(
     watch: Set<Watch>,
     onWatch: (Set<Watch>) -> Unit,
     onPreviewHelp: () -> Unit,
-    onTour: () -> Unit,
     onCalendarGranted: () -> Unit,
     onDone: () -> Unit,
 ) {
@@ -258,8 +257,6 @@ fun SetupScreen(
         item { MenuRow("Theme", Palette.theme.label) { page = SetupPage.THEME } }
 
         item { MenuRow("Save or load setup", "For a reset or a new phone") { page = SetupPage.BACKUP } }
-
-        item { MenuRow("Guided tour", "Shows Wayne around, about 3 minutes. He can also open it from Quick Settings.") { onTour() } }
 
         item { Section("If WayneUI stops working") }
         item {

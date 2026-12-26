@@ -49,7 +49,6 @@ import app.waynephone.ui.ConfirmCallScreen
 import app.waynephone.data.Calls
 import app.waynephone.ui.Palette
 import app.waynephone.ui.SetupScreen
-import app.waynephone.ui.TourScreen
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -98,8 +97,6 @@ private sealed interface Screen {
     data object Help : Screen
     /** Tapping the time: alarms and timer. */
     data object Clock : Screen
-    /** The guided tour, opened from Quick Settings or Setup. */
-    data object Tour : Screen
 }
 
 private const val MINUTE = 60_000L
@@ -424,10 +421,7 @@ private fun Root(homePresses: Int) {
                     ClockScreen(now, onHome = { screen = Screen.Home })
                 }
                 Screen.Help -> CompositionLocalProvider(LocalDensity provides wayneDensity) {
-                    HelpScreen(onTour = { screen = Screen.Tour })
-                }
-                Screen.Tour -> CompositionLocalProvider(LocalDensity provides wayneDensity) {
-                    TourScreen(now, weather, tiles, favorites, showCalendar, onDone = { screen = Screen.Home })
+                    HelpScreen()
                 }
                 Screen.Setup -> CompositionLocalProvider(LocalDensity provides setupDensity) {
                     SetupScreen(
@@ -460,7 +454,6 @@ private fun Root(homePresses: Int) {
                         watch = watch,
                         onWatch = { watch = it; Prefs.setWatch(context, it) },
                         onPreviewHelp = { screen = Screen.Help },
-                        onTour = { screen = Screen.Tour },
                         onCalendarGranted = { calendarGrants++ },
                         onDone = { screen = Screen.Home },
                     )
