@@ -5,6 +5,8 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
@@ -14,12 +16,14 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.material.icons.outlined.Apps
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
@@ -68,6 +72,28 @@ fun Modifier.bigTap(
             view.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
             onTap()
         }
+}
+
+/**
+ * Hidden, for family only: keeping a finger down for [ms] buzzes and calls [onHold], without
+ * waiting for the finger to lift. Letting go sooner does nothing. The finger may drift a little.
+ */
+fun Modifier.longHold(ms: Long, onHold: () -> Unit): Modifier = composed {
+    val view = LocalView.current
+    val action by rememberUpdatedState(onHold)
+    pointerInput(ms) {
+        awaitEachGesture {
+            awaitFirstDown()
+            val letGo = withTimeoutOrNull(ms) {
+                while (awaitPointerEvent().changes.any { it.pressed }) Unit
+                true
+            }
+            if (letGo == null) {
+                view.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
+                action()
+            }
+        }
+    }
 }
 
 /** An app's real icon, or its first letter if the icon can't be loaded. */

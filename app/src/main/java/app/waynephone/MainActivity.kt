@@ -101,10 +101,6 @@ private sealed interface Screen {
 
 private const val MINUTE = 60_000L
 
-/** Quick taps on the date within this many ms that open Setup. */
-private const val SECRET_TAPS = 7
-private const val SECRET_WINDOW_MS = 4_000L
-
 /** Every Wayne-facing screen is laid out for a 400 dp wide phone, then scaled to the real width. */
 internal const val DESIGN_WIDTH_DP = 400f
 
@@ -269,18 +265,8 @@ private fun Root(homePresses: Int) {
         }
     }
 
-    var taps by remember { mutableStateOf(listOf<Long>()) }
     // Pressed Home while an alarm rings: home always shows the way back to its Stop button.
     val ringing by app.waynephone.data.RingService.ringing.collectAsState()
-
-    val onDateTap = {
-        val t = System.currentTimeMillis()
-        taps = (taps + t).filter { t - it < SECRET_WINDOW_MS }
-        if (taps.size >= SECRET_TAPS) {
-            taps = emptyList()
-            screen = Screen.Setup
-        }
-    }
 
     val open: (Unread) -> Unit = { u ->
         val sent = u.open?.let { AppLauncher.send(it) } ?: false
@@ -360,7 +346,7 @@ private fun Root(homePresses: Int) {
                         onEvent = { e -> if (e.id < 0) screen = Screen.Clock else AppLauncher.start(context, CalendarRepo.open(e)) },
                         onClockTap = { screen = Screen.Clock },
                         onWeatherTap = weatherApp?.let { pkg -> { AppLauncher.launch(context, pkg); Unit } },
-                        onDateTap = onDateTap,
+                        onDateHold = { screen = Screen.Setup },
                         alerts = alerts.map { it.text },
                         ringing = ringing?.title,
                         onRinging = { AppLauncher.start(context, Intent(context, RingActivity::class.java)) },

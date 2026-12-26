@@ -22,7 +22,7 @@ messages and missed calls shown front and center so they don't get lost in the n
   comes first, and stays until he taps OK on the alarms page. Family picks which in
   Home Screen Configuration.
 - **Voicemail** shows with new messages and missed calls.
-- **Settings (Home Screen Configuration):** tap the date 7 times. A short menu; each row opens its own page. Change what tiles open, add
+- **Settings (Home Screen Configuration):** press and hold the date for 7 seconds. A short menu; each row opens its own page. Change what tiles open, add
   folders, pick which apps count as "new", turn the calendar on or off. "Switch to Samsung's home
   screen" there opens Android's Home app choice if WayneUI ever misbehaves.
 
@@ -64,7 +64,7 @@ which wipes Wayne's setup (save it first: Settings, **Save or load setup**).
 ## Setting up Wayne's phone
 
 1. Copy the APK to the phone and open it. Allow "Install unknown apps" for the app you opened it from.
-2. Open **WayneUI**. Tap the date (under the clock) 7 times. This opens Home Screen Configuration.
+2. Open **WayneUI**. Press and hold the date (under the clock) for 7 seconds, until it buzzes. This opens Home Screen Configuration.
 3. There, under **Phone setup**:
    - **Make Home**, and pick WayneUI.
    - **New message alerts → Turn on**. Android 13+ blocks this for sideloaded apps at first. If it
