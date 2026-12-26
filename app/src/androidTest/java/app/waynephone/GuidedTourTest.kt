@@ -56,7 +56,7 @@ class GuidedTourTest : WayneTest() {
     @Test
     fun openedFromSetupAndLeftWithBack() {
         assertHome()
-        tapDate(7)
+        holdDate()
         see("Done")
         tap("Guided tour")
         see("Welcome")

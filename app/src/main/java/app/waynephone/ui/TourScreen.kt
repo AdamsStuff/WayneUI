@@ -211,7 +211,7 @@ private fun Page(page: TourPage, now: Long, weather: Weather?, tiles: List<Tile>
             }
             HomeScreen(
                 now = now, weather = weather, tiles = tiles, unread = unread, events = if (showCalendar) events else null,
-                onTile = {}, onUnread = {}, onSeeAll = {}, onEvent = {}, onClockTap = {}, onWeatherTap = null, onDateTap = {},
+                onTile = {}, onUnread = {}, onSeeAll = {}, onEvent = {}, onClockTap = {}, onWeatherTap = null, onDateHold = {},
                 alerts = if (page == TourPage.HOME_ALERT) listOf("Ringer is off") else emptyList(),
             )
         }
