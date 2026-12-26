@@ -26,7 +26,8 @@ import java.io.File
  */
 @RunWith(AndroidJUnit4::class)
 class LayoutShots {
-    @get:Rule val compose = createComposeRule()
+    @OptIn(androidx.compose.ui.test.ExperimentalTestApi::class)
+    @get:Rule val compose = createComposeRule(queuedLikeTheApp())
     private val ctx = InstrumentationRegistry.getInstrumentation().targetContext
     private val now = System.currentTimeMillis()
 
