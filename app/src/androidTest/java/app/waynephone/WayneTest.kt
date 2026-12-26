@@ -73,10 +73,13 @@ abstract class WayneTest(
         }
     }
 
-    val compose = createAndroidComposeRule<MainActivity>()
+    private val updates = QueuedUpdates()
+
+    @OptIn(androidx.compose.ui.test.ExperimentalTestApi::class)
+    val compose = createAndroidComposeRule<MainActivity>(updates.dispatcher)
 
     @get:Rule
-    val rules: RuleChain = RuleChain.outerRule(freshPhone).around(IntentsRule()).around(compose)
+    val rules: RuleChain = RuleChain.outerRule(freshPhone).around(IntentsRule()).around(updates.runWhenIdle(compose)).around(compose)
 
     @Before
     fun stubOtherApps() {

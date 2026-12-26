@@ -43,6 +43,9 @@ class NavigationTest : WayneTest() {
         assertHome()
         holdDate()
         see("Done")
+        // All the way down the page: Samsung's home screen can be brought back from here.
+        tap("Open")
+        intended(hasAction(Settings.ACTION_HOME_SETTINGS))
     }
 
     @Test
