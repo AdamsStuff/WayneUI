@@ -1,6 +1,11 @@
 package app.waynephone
 
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.Column
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -8,72 +13,77 @@ import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
-import app.waynephone.ui.HomeScreen
-import app.waynephone.ui.Palette
-import app.waynephone.ui.Theme
-import kotlinx.coroutines.test.StandardTestDispatcher
-import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.RuleChain
 import org.junit.runner.RunWith
-import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.concurrent.thread
 
+private val shared = mutableIntStateOf(0)
+
+@Composable private fun Reader(i: Int) { Text("$i ${shared.intValue}") }
+
 /**
- * TEMPORARY: draws home for the first time, over and over, while a background thread changes
- * colors it reads. Everything settles between draws, so each one meets an idle Compose.
+ * TEMPORARY: a first draw, over and over. A background thread changes a value the screen reads once
+ * while it is being composed, and once more at a slightly different moment as its changes are applied.
  */
 abstract class StartStress {
     private val instr = InstrumentationRegistry.getInstrumentation()
     protected abstract fun settle()
 
+    private fun change() = Snapshot.withMutableSnapshot { shared.intValue++ }
+
     @Test fun starts() {
-        val now = System.currentTimeMillis()
-        val tiles = WayneTest.testTiles(instr.targetContext)
         val s = ActivityScenario.launch(ComponentActivity::class.java)
-        repeat(1000) { i ->
-            if (i % 20 == 0) android.util.Log.i("StartStress", "${javaClass.simpleName} draw ${i + 1}")
-            val on = AtomicBoolean(true)
-            var pump: Thread? = null
+        val end = System.currentTimeMillis() + 100_000
+        var i = 0
+        while (System.currentTimeMillis() < end) {
+            val wait = (i * 7L % 600) * 1_000
+            var first = true
+            var late: Thread? = null
             s.onActivity { a ->
                 val view = ComposeView(a)
                 view.setContent {
-                    if (pump == null) pump = thread {
-                        var n = 0
-                        while (on.get()) {
-                            Palette.theme = if (n++ % 2 == 0) Theme.SUNSET else Theme.CLASSIC
-                            Snapshot.sendApplyNotifications()
+                    Column { repeat(24) { Reader(it) } }
+                    if (first) {
+                        first = false
+                        thread { change() }.join()
+                        SideEffect {
+                            val go = System.nanoTime() + wait + 300_000
+                            late = thread { while (System.nanoTime() < go) Unit; change() }
+                            while (System.nanoTime() < go - 100_000) Unit
                         }
                     }
-                    HomeScreen(now, null, tiles, emptyList(), null, {}, {}, {}, {}, {}, null, {})
                 }
                 a.setContentView(view)
             }
-            on.set(false)
-            pump!!.join()
+            late?.join()
             settle()
+            if (++i % 100 == 0) android.util.Log.i("StartStress", "${javaClass.simpleName} draws $i")
         }
-        android.util.Log.i("StartStress", "${javaClass.simpleName} finished 1000")
+        android.util.Log.i("StartStress", "${javaClass.simpleName} finished, draws $i")
         s.close()
     }
 }
 
-@OptIn(ExperimentalTestApi::class, kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+/** The test rule as it was. */
 @RunWith(AndroidJUnit4::class)
 class StressOldRule : StartStress() {
-    @get:Rule val r = createEmptyComposeRule(UnconfinedTestDispatcher())
+    @get:Rule val r = createEmptyComposeRule()
     override fun settle() = r.waitForIdle()
 }
 
-@OptIn(ExperimentalTestApi::class, kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 @RunWith(AndroidJUnit4::class)
 class StressNewRule : StartStress() {
-    @get:Rule val r = createEmptyComposeRule(StandardTestDispatcher())
+    private val updates = QueuedUpdates()
+    @OptIn(ExperimentalTestApi::class)
+    private val r = createEmptyComposeRule(updates.dispatcher)
+    @get:Rule val rules: RuleChain = RuleChain.outerRule(r).around(updates.runWhenIdle(r))
     override fun settle() = r.waitForIdle()
 }
 
 /** No rule: Compose runs exactly as in the installed app. */
 @RunWith(AndroidJUnit4::class)
 class StressRealApp : StartStress() {
-    override fun settle() { Thread.sleep(40); InstrumentationRegistry.getInstrumentation().waitForIdleSync() }
+    override fun settle() { Thread.sleep(35); InstrumentationRegistry.getInstrumentation().waitForIdleSync() }
 }

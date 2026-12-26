@@ -4,7 +4,6 @@ import android.app.Activity
 import android.app.Instrumentation
 import android.content.Context
 import android.media.AudioManager
-import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.hasClickAction
@@ -25,8 +24,6 @@ import androidx.test.uiautomator.UiDevice
 import app.waynephone.data.Unread
 import app.waynephone.data.UnreadStore
 import app.waynephone.ui.SETUP_HOLD_MS
-import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.test.StandardTestDispatcher
 import org.hamcrest.Matchers.not
 import org.junit.After
 import org.junit.Before
@@ -35,14 +32,6 @@ import org.junit.rules.ExternalResource
 import org.junit.rules.RuleChain
 import java.io.FileInputStream
 import java.time.ZoneId
-
-/**
- * For every Compose test rule: screen updates wait their turn, as on a phone. The rule's own default
- * runs them on the spot, even on a background thread or halfway through drawing the first screen,
- * which now and then crashed Compose (a NullPointerException in RecomposeScopeImpl.invalidateForResult).
- */
-@OptIn(ExperimentalCoroutinesApi::class)
-internal fun queuedLikeTheApp() = StandardTestDispatcher()
 
 /**
  * Shared setup for the screen tests. Each test starts like a freshly set-up phone: WayneUI is the
@@ -84,11 +73,13 @@ abstract class WayneTest(
         }
     }
 
-    @OptIn(ExperimentalTestApi::class)
-    val compose = createAndroidComposeRule<MainActivity>(queuedLikeTheApp())
+    private val updates = QueuedUpdates()
+
+    @OptIn(androidx.compose.ui.test.ExperimentalTestApi::class)
+    val compose = createAndroidComposeRule<MainActivity>(updates.dispatcher)
 
     @get:Rule
-    val rules: RuleChain = RuleChain.outerRule(freshPhone).around(IntentsRule()).around(compose)
+    val rules: RuleChain = RuleChain.outerRule(freshPhone).around(IntentsRule()).around(compose).around(updates.runWhenIdle(compose))
 
     @Before
     fun stubOtherApps() {
