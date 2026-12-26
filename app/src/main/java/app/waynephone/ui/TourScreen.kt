@@ -111,7 +111,7 @@ fun TourScreen(
         Tour.NAV_BAR -> if (navBar > 0f) Rect(0f, size.height - navBar, size.width.toFloat(), size.height.toFloat()) else null
         else -> spots[step.spot]?.inflate(with(density) { 5.dp.toPx() })
     }
-    val next = { if (last) onDone() else index++ }
+    val next: () -> Unit = { if (last) onDone() else index++ }
 
     Box(Modifier.fillMaxSize().onSizeChanged { size = it }) {
         // Hidden from screen readers too: only the card is there to use.
