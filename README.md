@@ -15,6 +15,9 @@ messages and missed calls shown front and center so they don't get lost in the n
   Yellow rows are problems; tapping fixes them, or opens Android's own switch where apps aren't
   allowed to (Wi-Fi, data, airplane mode). Also Restart (opens the power menu when the Quick Settings helper is on, otherwise shows the button steps) and Settings.
   Do Not Disturb shows as a yellow row when it's on. Wayne opens it from the Settings tile.
+- **Guided tour:** about three minutes, on Wayne's real pages with example messages. One part is lit up at a time,
+  with a short explanation and Next / Previous. Opened from **Take the tour** in Quick Settings, or **Guided tour** in
+  Home Screen Configuration. It never calls, sends or changes anything.
 - **Home alerts:** a line under the clock when something will make him miss calls or messages:
   WayneUI lost notification access or another permission (tapping asks for it again), WhatsApp's or
   another message app's own notifications are off, Do Not

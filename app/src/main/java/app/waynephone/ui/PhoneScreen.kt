@@ -121,7 +121,7 @@ fun PhoneScreen(
                 PhoneTab.CONTACTS -> ContactsTab(state, contacts, canReadContacts, onAllowContacts, onCall)
             }
         }
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(Modifier.tourSpot("phone-tabs"), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             PhoneTab.entries.chunked(2).forEach { pair ->
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     pair.forEach { t -> TabButton(t, t == state.tab, Modifier.weight(1f)) { state.open(t) } }
@@ -159,7 +159,7 @@ private fun FavoritesTab(favorites: List<Favorite>, onCall: (String, String) -> 
         Heading("Tap a name to call")
         favorites.chunked(2).forEach { pair ->
             Row(Modifier.fillMaxWidth().weight(1f, fill = false).heightIn(max = 150.dp).height(150.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                pair.forEach { f -> FavoriteCell(f, Modifier.weight(1f)) { onCall(f.name, f.number) } }
+                pair.forEach { f -> FavoriteCell(f, Modifier.weight(1f).then(if (f == favorites.first()) Modifier.tourSpot("favorite") else Modifier)) { onCall(f.name, f.number) } }
                 if (pair.size == 1) Spacer(Modifier.weight(1f))
             }
         }
@@ -418,7 +418,7 @@ fun ConfirmCallScreen(name: String, onCall: () -> Unit, onCancel: () -> Unit, on
     ) {
         Avatar(name, 140.dp)
         Text("Call $name?", color = Palette.Text, fontSize = 44.sp, lineHeight = 50.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
-        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Column(Modifier.fillMaxWidth().tourSpot("call-buttons"), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             if (onWhatsApp == null) CallButton("Call", Modifier.fillMaxWidth().height(96.dp), fontSize = 32, onTap = onCall)
             else {
                 CallButton("Phone call", Modifier.fillMaxWidth().height(96.dp), fontSize = 32, onTap = onCall)

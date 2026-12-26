@@ -316,4 +316,20 @@ class AuditTour : WayneTest() {
         }
         File(dir, "failures.txt").writeText(failures.joinToString("\n").ifEmpty { "none" })
     }
+
+    /** Every step of the guided tour. */
+    @Test
+    fun guidedTour() {
+        assertHome(10_000)
+        tap("Settings")
+        tap("Take the tour")
+        see("Start")
+        shot("tour-welcome")
+        tap("Start")
+        while (!exists("Finish")) {
+            shot("tour")
+            tap("Next")
+        }
+        shot("tour-end")
+    }
 }

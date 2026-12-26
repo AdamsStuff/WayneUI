@@ -155,6 +155,7 @@ private fun Clock(now: Long, zone: ZoneId, weather: Weather?, onClockTap: () -> 
             Row(
                 verticalAlignment = Alignment.Bottom,
                 modifier = Modifier
+                    .tourSpot("clock")
                     .bigTap(RoundedCornerShape(16.dp), Color.Transparent, pressed = Palette.Card) { onClockTap() }
                     .padding(horizontal = 4.dp),
             ) {
@@ -221,6 +222,7 @@ private fun NewCard(
     Column(
         Modifier
             .fillMaxWidth()
+            .tourSpot("new")
             .clip(Round22)
             .background(Palette.Card, Round22)
             .border(2.dp, Palette.CardBorder, Round22),
@@ -355,6 +357,7 @@ private fun CallBack(u: Unread, label: String?) {
     val green = Palette.tile(TileColor.GREEN)
     Row(
         Modifier
+            .tourSpot("call-back")
             .heightIn(min = 52.dp)
             .bigTap(RoundedCornerShape(16.dp), green.fill, border = green.border) { onCallBack(u) }
             // Icon only (on home): a square green phone button, so the caller's number fits.
@@ -420,6 +423,7 @@ private fun SettingsAlert(alerts: List<String>, onTap: () -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
+            .tourSpot("alert")
             .heightIn(min = 60.dp)
             .bigTap(Round22, Palette.Card, border = Palette.CardBorder) { onTap() }
             .padding(horizontal = 18.dp, vertical = 8.dp),
@@ -474,6 +478,7 @@ private fun ComingUp(now: Long, zone: ZoneId, events: List<Event>, onEvent: (Eve
     Column(
         Modifier
             .fillMaxWidth()
+            .tourSpot("events")
             .background(Palette.Card, Round22)
             .padding(horizontal = 18.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -543,6 +548,7 @@ private fun TileButton(t: Tile, badge: Int, onTile: (Tile) -> Unit, modifier: Mo
     val colors = Palette.tile(t.color)
     Box(
         modifier
+            .tourSpot(app.waynephone.Tour.tileSpot(t))
             .fillMaxHeight()
             .heightIn(min = 72.dp)
             .bigTap(Round22, colors.fill, pressed = colors.border, border = colors.border) { onTile(t) },
