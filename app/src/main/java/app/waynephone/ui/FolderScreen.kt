@@ -162,12 +162,13 @@ fun AllNewScreen(now: Long, unread: List<Unread>, onOpen: (Unread) -> Unit) {
 
 /**
  * Every app on the phone, two across, a page at a time with big Back / More buttons instead of
- * scrolling (taps only). Opened from an "All Apps" entry in a folder or tile.
+ * scrolling (taps only). Opened from an "All Apps" entry in a folder or tile. WayneUI's own alarms
+ * come first, in case he forgets that the time on home opens them.
  */
 @Composable
 fun AllAppsScreen(onApp: (String) -> Unit) {
     val context = LocalContext.current
-    val apps = remember { AppLauncher.installedApps(context).map { it.pkg } }
+    val apps = remember { listOf(AppLauncher.ALARMS) + AppLauncher.installedApps(context).map { it.pkg } }
     var page by remember { mutableIntStateOf(0) }
     Column(
         Modifier

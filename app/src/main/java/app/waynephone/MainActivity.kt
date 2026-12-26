@@ -415,7 +415,7 @@ private fun Root(homePresses: Int) {
                     )
                 }
                 Screen.AllApps -> CompositionLocalProvider(LocalDensity provides wayneDensity) {
-                    AllAppsScreen(onApp = openApp)
+                    AllAppsScreen(onApp = { if (it == AppLauncher.ALARMS) screen = Screen.Clock else openApp(it) })
                 }
                 Screen.AllNew -> CompositionLocalProvider(LocalDensity provides wayneDensity) {
                     AllNewScreen(now, unread, onOpen = open)

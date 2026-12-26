@@ -96,6 +96,16 @@ class NavigationTest : WayneTest() {
     }
 
     @Test
+    fun alarmsFromAllApps() {
+        tap("Messaging")
+        tap("All Apps")
+        tap("Alarms")
+        see("No alarms set")
+        pressBack()
+        assertHome()
+    }
+
+    @Test
     fun clockPageTimer() {
         tapClock()
         see("No alarms set")
