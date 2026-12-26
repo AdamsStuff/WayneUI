@@ -22,6 +22,9 @@ object AppLauncher {
     /** Not a real app: a folder or tile entry that opens WayneUI's list of every app. */
     const val ALL_APPS = "@all-apps"
 
+    /** Not a real app: the first entry in All Apps, a second way to WayneUI's alarms and timer besides tapping the time. */
+    const val ALARMS = "@alarms"
+
     private fun la(c: Context) = c.getSystemService(LauncherApps::class.java)
 
     private fun activity(c: Context, pkg: String): LauncherActivityInfo? =
@@ -40,6 +43,7 @@ object AppLauncher {
     /** The app's own name, with plain names for texts and calls. */
     fun label(c: Context, pkg: String): String = when {
         pkg == ALL_APPS -> "All Apps"
+        pkg == ALARMS -> "Alarms"
         Defaults.isSms(c, pkg) -> "Text messages"
         Defaults.isDialer(c, pkg) -> "Phone"
         else -> activity(c, pkg)?.label?.toString() ?: when (pkg) {

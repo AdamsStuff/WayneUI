@@ -10,14 +10,11 @@ messages and missed calls shown front and center so they don't get lost in the n
 - **Phone page** (the Phone tile): up to 6 people to call (4 fit best), the last 3 calls with a
   Call button each, and **Dial a number** for the keypad. Every call asks "Call Linda?" first.
 - **Nothing new:** a calm "No new messages or calls" line, and the calendar shows the next 3 events.
-- **Tap the time** for WayneUI's own Alarms and Timer page; a ringing alarm shows a big Stop button over the lock screen.
+- **Tap the time** (or **Alarms**, first in All Apps) for WayneUI's own Alarms and Timer page; a ringing alarm shows a big Stop button over the lock screen.
 - **Quick Settings:** Wi-Fi, internet, ringer, Do Not Disturb and airplane mode in plain words.
   Yellow rows are problems; tapping fixes them, or opens Android's own switch where apps aren't
   allowed to (Wi-Fi, data, airplane mode). Also Restart (opens the power menu when the Quick Settings helper is on, otherwise shows the button steps) and Settings.
   Do Not Disturb shows as a yellow row when it's on. Wayne opens it from the Settings tile.
-- **Guided tour:** about three minutes, on Wayne's real pages with example messages. One part is lit up at a time,
-  with a short explanation and Next / Previous. Opened from **Take the tour** in Quick Settings, or **Guided tour** in
-  Home Screen Configuration. It never calls, sends or changes anything.
 - **Home alerts:** a line under the clock when something will make him miss calls or messages:
   WayneUI lost notification access or another permission (tapping asks for it again), WhatsApp's or
   another message app's own notifications are off, Do Not

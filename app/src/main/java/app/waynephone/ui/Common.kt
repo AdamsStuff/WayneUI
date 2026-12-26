@@ -12,12 +12,15 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Alarm
+import androidx.compose.material.icons.outlined.Apps
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.material.icons.outlined.Apps
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
@@ -31,6 +34,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.waynephone.AppLauncher
+import app.waynephone.TileColor
 
 /**
  * Wayne may double-tap. When a page has just changed, taps are ignored for a moment, so the
@@ -100,13 +104,17 @@ fun Modifier.longHold(ms: Long, onHold: () -> Unit): Modifier = composed {
 @Composable
 fun AppIcon(pkg: String, size: Dp) {
     val context = LocalContext.current
-    if (pkg == AppLauncher.ALL_APPS) {
-        val pink = Palette.tile(app.waynephone.TileColor.PINK)
-        Box(Modifier.size(size).background(pink.fill, RoundedCornerShape(size / 4)), contentAlignment = Alignment.Center) {
-            androidx.compose.material3.Icon(
-                androidx.compose.material.icons.Icons.Outlined.Apps, contentDescription = null, tint = pink.ink,
-                modifier = Modifier.size(size * 0.62f),
-            )
+    // WayneUI's own entries, which aren't real apps.
+    val own = when (pkg) {
+        AppLauncher.ALL_APPS -> Icons.Outlined.Apps to TileColor.PINK
+        AppLauncher.ALARMS -> Icons.Outlined.Alarm to TileColor.ORANGE
+        else -> null
+    }
+    if (own != null) {
+        val (picture, color) = own
+        val tile = Palette.tile(color)
+        Box(Modifier.size(size).background(tile.fill, RoundedCornerShape(size / 4)), contentAlignment = Alignment.Center) {
+            Icon(picture, contentDescription = null, tint = tile.ink, modifier = Modifier.size(size * 0.62f))
         }
         return
     }

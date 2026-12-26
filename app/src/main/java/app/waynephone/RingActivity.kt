@@ -57,7 +57,6 @@ import app.waynephone.data.Ringing
 import app.waynephone.ui.Palette
 import app.waynephone.ui.TapGuard
 import app.waynephone.ui.bigTap
-import app.waynephone.ui.tourSpot
 import java.time.ZoneId
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -184,7 +183,6 @@ fun RingScreen(r: Ringing, holds: Int, onStop: () -> Unit, onSnooze: () -> Unit)
             Modifier
                 .weight(1f)
                 .fillMaxWidth()
-                .tourSpot("stop")
                 .alpha(dim)
                 .ignoreEarlyTouch()
                 .bigTap(RoundedCornerShape(36.dp), ink.mark, pressed = ink.border) { onStop() },
