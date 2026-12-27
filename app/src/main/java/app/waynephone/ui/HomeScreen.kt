@@ -5,6 +5,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -463,10 +465,20 @@ private fun NextEvent(now: Long, zone: ZoneId, e: Event, onEvent: (Event) -> Uni
                 },
                 color = Palette.Text, fontSize = 21.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
-        } else Column {
-            Text(whenText, color = Palette.Blue, fontSize = 19.sp, fontWeight = FontWeight.Bold)
-            Text(e.title, color = Palette.Text, fontSize = 23.sp, lineHeight = 27.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        }
+        } else WhenAndWhat(whenText, e.title, titleLines = 2)
+    }
+}
+
+/** An event's name beside its time when all of it fits on that line, otherwise on the line below. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun WhenAndWhat(whenText: String, title: String, titleLines: Int, modifier: Modifier = Modifier) {
+    FlowRow(modifier, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(whenText, Modifier.alignByBaseline(), color = Palette.Blue, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+        Text(
+            title, Modifier.alignByBaseline(), color = Palette.Text, fontSize = 23.sp, lineHeight = 27.sp,
+            maxLines = titleLines, overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
@@ -484,17 +496,12 @@ private fun ComingUp(now: Long, zone: ZoneId, events: List<Event>, onEvent: (Eve
             Text("Coming up", color = Palette.Muted, fontSize = 21.sp, fontWeight = FontWeight.Bold)
         }
         events.forEach { e ->
-            Column(
+            WhenAndWhat(
+                TimeText.event(e.begin, e.allDay, now, zone), e.title, titleLines = 1,
                 Modifier
                     .fillMaxWidth()
                     .padding(vertical = 4.dp),
-            ) {
-                Text(
-                    TimeText.event(e.begin, e.allDay, now, zone), color = Palette.Blue,
-                    fontSize = 19.sp, fontWeight = FontWeight.Bold,
-                )
-                Text(e.title, color = Palette.Text, fontSize = 23.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
+            )
         }
     }
 }
