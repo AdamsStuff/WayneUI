@@ -116,6 +116,9 @@ fun HomeScreen(
     // event 98, or 50 squeezed to one line, which it is with 3+ people new.
     val hasEvent = !events.isNullOrEmpty()
     val eventLines = if (groups.size > 2) 1 else 2
+    // With several unread, names stay beside their times and cut off if long. The budget below doesn't
+    // count the height this saves, so it goes to the tiles rather than to more people or events.
+    val oneLineEvents = unread.size > 1
     val budget = maxHeight - 112.dp - 90.dp - TILE_ROW_RESERVE * 2 - 12.dp - 12.dp * 3 -
         (if (hasEvent) (if (eventLines == 1) 50.dp else 98.dp) else 0.dp) - (if (ringing != null) RINGING_HEIGHT else alertHeight(alerts))
     val maxRows = (budget / 74.dp).toInt().coerceIn(1, MAX_UNREAD)
@@ -142,8 +145,8 @@ fun HomeScreen(
             // As many people as fit (see maxRows), then "See all".
             NewCard(now, zone, groups, unread.size, maxRows, onUnread, onSeeAll)
             // The next event always keeps its spot; the tiles get shorter instead.
-            if (eventCount > 1) ComingUp(now, zone, events!!.take(eventCount), onEvent)
-            else if (eventCount == 1) NextEvent(now, zone, events!!.first(), onEvent, compact = eventLines == 1)
+            if (eventCount > 1) ComingUp(now, zone, events!!.take(eventCount), onEvent, oneLine = oneLineEvents)
+            else if (eventCount == 1) NextEvent(now, zone, events!!.first(), onEvent, compact = oneLineEvents)
         }
         TileGrid(tiles, unread, onTile, Modifier.weight(1f))
     }
@@ -457,16 +460,22 @@ private fun NextEvent(now: Long, zone: ZoneId, e: Event, onEvent: (Event) -> Uni
         Icon(Icons.Outlined.CalendarMonth, contentDescription = null, tint = Palette.Blue, modifier = Modifier.size(if (compact) 28.dp else 32.dp))
         if (compact) {
             // Busy home: when and what on one line, so the tiles below keep their size.
-            Text(
-                androidx.compose.ui.text.buildAnnotatedString {
-                    withStyle(androidx.compose.ui.text.SpanStyle(color = Palette.Blue, fontWeight = FontWeight.Bold)) { append(whenText) }
-                    append("  ")
-                    append(e.title)
-                },
-                color = Palette.Text, fontSize = 21.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
-            )
+            WhenAndWhatOneLine(whenText, e.title)
         } else WhenAndWhat(whenText, e.title, titleLines = 2)
     }
+}
+
+/** An event's name always beside its time, cut off if it's long. */
+@Composable
+private fun WhenAndWhatOneLine(whenText: String, title: String, modifier: Modifier = Modifier) {
+    Text(
+        androidx.compose.ui.text.buildAnnotatedString {
+            withStyle(androidx.compose.ui.text.SpanStyle(color = Palette.Blue, fontWeight = FontWeight.Bold)) { append(whenText) }
+            append("  ")
+            append(title)
+        },
+        modifier, color = Palette.Text, fontSize = 21.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+    )
 }
 
 /** An event's name beside its time when all of it fits on that line, otherwise on the line below. */
@@ -483,7 +492,7 @@ private fun WhenAndWhat(whenText: String, title: String, titleLines: Int, modifi
 }
 
 @Composable
-private fun ComingUp(now: Long, zone: ZoneId, events: List<Event>, onEvent: (Event) -> Unit) {
+private fun ComingUp(now: Long, zone: ZoneId, events: List<Event>, onEvent: (Event) -> Unit, oneLine: Boolean = false) {
     Column(
         Modifier
             .fillMaxWidth()
@@ -496,12 +505,10 @@ private fun ComingUp(now: Long, zone: ZoneId, events: List<Event>, onEvent: (Eve
             Text("Coming up", color = Palette.Muted, fontSize = 21.sp, fontWeight = FontWeight.Bold)
         }
         events.forEach { e ->
-            WhenAndWhat(
-                TimeText.event(e.begin, e.allDay, now, zone), e.title, titleLines = 1,
-                Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 4.dp),
-            )
+            val whenText = TimeText.event(e.begin, e.allDay, now, zone)
+            val line = Modifier.fillMaxWidth().padding(vertical = 4.dp)
+            if (oneLine) WhenAndWhatOneLine(whenText, e.title, line)
+            else WhenAndWhat(whenText, e.title, titleLines = 1, line)
         }
     }
 }
