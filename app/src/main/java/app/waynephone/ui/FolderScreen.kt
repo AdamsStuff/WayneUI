@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -39,9 +40,12 @@ import app.waynephone.data.Unread
 import app.waynephone.data.groupUnread
 import java.time.ZoneId
 
-/** A folder tile opened: its apps as big rows, each saying whether anything is new. */
+/**
+ * A folder tile opened: its apps as big rows, each saying whether anything is new. With [onAddApps],
+ * a quiet "Add apps" button sits under them.
+ */
 @Composable
-fun FolderScreen(tile: Tile, unread: List<Unread>, onApp: (String) -> Unit) {
+fun FolderScreen(tile: Tile, unread: List<Unread>, onApp: (String) -> Unit, onAddApps: (() -> Unit)? = null) {
     val context = LocalContext.current
     val colors = Palette.tile(tile.color)
     Column(
@@ -76,6 +80,17 @@ fun FolderScreen(tile: Tile, unread: List<Unread>, onApp: (String) -> Unit) {
                     }
                 }
             }
+        }
+        // For family, mostly: easy to find when looked for, but plain, so it doesn't compete with the apps.
+        if (onAddApps != null) Box(
+            Modifier
+                .align(Alignment.CenterHorizontally)
+                .height(72.dp)
+                .bigTap(RoundedCornerShape(20.dp), Color.Transparent, onTap = onAddApps)
+                .padding(horizontal = 24.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text("+  Add apps", color = Palette.Muted, fontSize = 20.sp)
         }
     }
 }
