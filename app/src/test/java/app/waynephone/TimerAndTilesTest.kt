@@ -24,4 +24,11 @@ class TimerAndTilesTest {
         assertEquals(listOf("quick-settings", "b"), out.map { it.id })
         assertEquals(out, Defaults.addQuickSettings(out))
     }
+
+    @Test fun newPhoneStartsWithAllFourTiles() {
+        val out = Defaults.tiles("dialer", listOf("sms"))
+        assertEquals(listOf("Settings", "Apps", "Phone", "Messaging"), out.map { it.label })
+        // The one-time upgrades for older setups leave a new phone's tiles alone.
+        assertEquals(out, Defaults.addQuickSettings(Defaults.usePhonePage(out) { it == "dialer" }))
+    }
 }

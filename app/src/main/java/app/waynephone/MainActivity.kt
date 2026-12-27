@@ -87,6 +87,8 @@ class MainActivity : ComponentActivity() {
 private sealed interface Screen {
     data object Home : Screen
     data class Folder(val tileId: String) : Screen
+    /** Choosing what's in a folder, from its "Add apps" button. */
+    data class AddApps(val tileId: String) : Screen
     data object AllNew : Screen
     data object Phone : Screen
     /** [missed] is set for a missed call's Call button; Cancel returns to [back]. */
@@ -368,7 +370,20 @@ private fun Root(homePresses: Int) {
                     else FolderScreen(tile, unread, onApp = {
                         if (it == AppLauncher.ALL_APPS) screen = Screen.AllApps
                         else openApp(it)
-                    })
+                    }, onAddApps = if (tile.icon == TileIcon.APPS) ({ screen = Screen.AddApps(tile.id) }) else null)
+                }
+                is Screen.AddApps -> CompositionLocalProvider(LocalDensity provides setupDensity) {
+                    val back = { screen = Screen.Folder(s.tileId) }
+                    app.waynephone.ui.AppPicker(
+                        multi = true,
+                        selected = tiles.firstOrNull { it.id == s.tileId }?.packages.orEmpty(),
+                        onDone = { picked ->
+                            tiles = tiles.map { if (it.id == s.tileId) it.copy(packages = picked) else it }
+                            Prefs.saveTiles(context, tiles)
+                            back()
+                        },
+                        onCancel = back,
+                    )
                 }
                 Screen.Phone -> CompositionLocalProvider(LocalDensity provides wayneDensity) {
                     var contactsGrants by remember { mutableIntStateOf(0) }

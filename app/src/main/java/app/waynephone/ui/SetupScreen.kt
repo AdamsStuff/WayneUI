@@ -771,7 +771,7 @@ private fun TileEditor(tile: Tile, isNew: Boolean, onSave: (Tile) -> Unit, onDel
 
 /** Lists installed apps. Single mode returns on the first tap; multi mode keeps a checked list. */
 @Composable
-private fun AppPicker(multi: Boolean, selected: List<String>, onDone: (List<String>) -> Unit, onCancel: () -> Unit) {
+internal fun AppPicker(multi: Boolean, selected: List<String>, onDone: (List<String>) -> Unit, onCancel: () -> Unit) {
     val context = LocalContext.current
     // "All Apps" first: opens a list of every app on the phone.
     val apps: List<AppInfo> = remember { listOf(AppInfo(AppLauncher.ALL_APPS, "All Apps")) + AppLauncher.installedApps(context) }

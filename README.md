@@ -5,8 +5,9 @@ messages and missed calls shown front and center so they don't get lost in the n
 
 - **Home:** large clock and date, with the temperature and a one-word forecast beside the clock; a yellow "new" card with the three newest people who messaged or
   called (and "See all" when there are more); the next calendar event; and big tiles.
-- **Tiles** open one app or a folder of apps. It starts with Phone and Messaging (WhatsApp, Text
-  messages); more folders get added in Home Screen Configuration once we know what else Wayne uses.
+- **Tiles** open one app or a folder of apps. It starts with Settings, Apps
+  (All Apps, plus whatever you pick with the small **Add apps** button in it), Phone and Messaging
+  (WhatsApp, Text messages, Messenger: the ones installed); change them in Home Screen Configuration.
 - **Phone page** (the Phone tile): up to 6 people to call (4 fit best), the last 3 calls with a
   Call button each, and **Dial a number** for the keypad. Every call asks "Call Linda?" first.
 - **Nothing new:** a calm "No new messages or calls" line, and the calendar shows the next 3 events.

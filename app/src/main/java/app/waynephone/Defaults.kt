@@ -25,17 +25,21 @@ object Defaults {
     fun isSms(c: Context, pkg: String) = pkg == sms(c) || pkg == SAMSUNG_MESSAGES || pkg == GOOGLE_MESSAGES
 
     /**
-     * Phone and Messaging to start. The other two spots are for folders chosen once we know
-     * which other apps Wayne uses; family adds them in Setup ("Add folder").
+     * Settings and Apps on top, Phone and Messaging below, so a new phone works without any setup.
+     * Family can change them in Setup.
      */
     fun tiles(c: Context): List<Tile> {
         val messaging = listOf(WHATSAPP, sms(c), MESSENGER).filter { AppLauncher.isInstalled(c, it) }
             .ifEmpty { listOf(sms(c)) }
-        return listOf(
-            Tile("phone", "Phone", TileKind.PHONE, listOf(dialer(c)), TileIcon.PHONE, TileColor.GREEN),
-            Tile("messaging", "Messaging", TileKind.FOLDER, messaging, TileIcon.CHAT, TileColor.BLUE),
-        )
+        return tiles(dialer(c), messaging)
     }
+
+    fun tiles(dialer: String, messaging: List<String>): List<Tile> = listOf(
+        quickSettingsTile(),
+        Tile("apps", "Apps", TileKind.FOLDER, listOf(AppLauncher.ALL_APPS), TileIcon.APPS, TileColor.PURPLE),
+        Tile("phone", "Phone", TileKind.PHONE, listOf(dialer), TileIcon.PHONE, TileColor.GREEN),
+        Tile("messaging", "Messaging", TileKind.FOLDER, messaging, TileIcon.CHAT, TileColor.BLUE),
+    )
 
     fun quickSettingsTile() = Tile("quick-settings", "Settings", TileKind.SETTINGS, emptyList(), TileIcon.SETTINGS, TileColor.ORANGE)
 
