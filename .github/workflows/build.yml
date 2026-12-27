@@ -26,7 +26,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v5
 
       # The release key lives in repo secrets (Settings > Secrets and variables > Actions).
-      # Without it the APK is signed with a throwaway debug key and won't update an installed copy.
+      # Without it a main or tag build stops; a pull request's APK gets a throwaway debug key.
       - name: Restore release keystore
         env:
           KEYSTORE_BASE64: ${{ secrets.WAYNE_KEYSTORE_BASE64 }}
@@ -34,6 +34,10 @@ jobs:
           if [ -n "$KEYSTORE_BASE64" ]; then
             echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/wayne.jks"
             echo "WAYNE_KEYSTORE=$RUNNER_TEMP/wayne.jks" >> "$GITHUB_ENV"
+          elif [ "$GITHUB_REF" = refs/heads/main ] || [ "$GITHUB_REF_TYPE" = tag ]; then
+            # These get published, and an APK with another key can't install over Wayne's copy.
+            echo "::error::No WAYNE_KEYSTORE_BASE64 secret: not publishing an APK that can't update Wayne's phone."
+            exit 1
           else
             echo "::warning::No WAYNE_KEYSTORE_BASE64 secret: this APK is signed with a debug key and can't update an installed copy."
           fi

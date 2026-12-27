@@ -13,6 +13,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.Until
 import org.hamcrest.Matchers.allOf
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -64,6 +65,18 @@ class NavigationTest : WayneTest() {
         see("Vibrate")
         tap("Ringer")
         see("Ring")
+        // With Do Not Disturb access, Vibrate used to go on to Off: it must go straight to Ring too.
+        val audio = ctx.getSystemService(android.media.AudioManager::class.java)
+        shell("cmd notification allow_dnd ${ctx.packageName}")
+        try {
+            tap("Ringer")
+            see("Vibrate")
+            tap("Ringer")
+            see("Ring")
+            assertEquals(android.media.AudioManager.RINGER_MODE_NORMAL, audio.ringerMode)
+        } finally {
+            shell("cmd notification disallow_dnd ${ctx.packageName}")
+        }
         // Restart without the helper turned on: the side-button steps show.
         tap("Restart")
         see("To restart:")

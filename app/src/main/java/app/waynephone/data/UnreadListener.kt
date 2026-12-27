@@ -255,7 +255,6 @@ class UnreadListener : NotificationListenerService() {
         withMessages.clear()
         UnreadStore.setConnected(false)
         UnreadStore.lost(this)
-        ClockTimerStore.clear()
         requestRebind(ComponentName(this, UnreadListener::class.java))
     }
 
@@ -286,7 +285,6 @@ class UnreadListener : NotificationListenerService() {
         withMessages.retainAll(all.map { it.groupKey }.toSet())
         withMessages += all.filterNot { isSummary(it) }.map { it.groupKey }
         UnreadStore.set(this, all.mapNotNull { n -> parse(n).also { read[n.key] = it } })
-        ClockTimerStore.update(all.toList())
     }
 
     private fun isSummary(sbn: StatusBarNotification) = sbn.notification.flags and Notification.FLAG_GROUP_SUMMARY != 0
@@ -300,11 +298,10 @@ class UnreadListener : NotificationListenerService() {
 
     private fun parseOrThrow(sbn: StatusBarNotification): Unread? {
         val n = sbn.notification ?: return null
-        // Group summaries ("3 messages from 2 chats") and ongoing ones (a call in progress) aren't messages.
+        // Group summaries ("3 messages from 2 chats") aren't messages.
         // But a summary with nothing under it is the only sign of a new message. (Not for the phone
         // app's: the call log has each missed call, so its "2 missed calls" would show them twice.)
         if (isSummary(sbn) && (sbn.groupKey in withMessages || Defaults.isDialer(this, sbn.packageName))) return null
-        if (n.flags and Notification.FLAG_ONGOING_EVENT != 0) return null
         if (n.flags and Notification.FLAG_FOREGROUND_SERVICE != 0) return null
 
         val extras = n.extras ?: return null
@@ -326,6 +323,8 @@ class UnreadListener : NotificationListenerService() {
         // (Not for missed calls: Google's phone app posts those as a chat with the caller as "self".)
         if (!missed && lastIsMine(extras)) return null
         val voicemail = !missed && (isDialer || isPhoneService) && isVoicemail(n.channelId, title, text)
+        // Ongoing ones (a call in progress) aren't messages. Some carriers make voicemail ongoing, so it can't be swiped away.
+        if (n.flags and Notification.FLAG_ONGOING_EVENT != 0 && !voicemail) return null
         // From the phone app (and Android's phone service), only missed calls and voicemail count
         // (not voicemail setup, call reminders, network notices, etc.).
         if ((isDialer || isPhoneService) && !missed && !voicemail) return null
