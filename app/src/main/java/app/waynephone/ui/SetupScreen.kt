@@ -329,8 +329,8 @@ fun SetupScreen(
         item {
             StatusRow(
                 "Quick Settings helper",
-                if (hasRestart) "On: Wi-Fi, mobile data and airplane mode are one tap"
-                else "Optional. Accessibility, Installed apps, WayneUI restart button. Makes the Wi-Fi / data / airplane tiles one tap. If it's blocked: App info, the ⋮ menu, Allow restricted settings first.",
+                if (hasRestart) "On: one tap turns Wi-Fi on or off, mobile data on and airplane mode off"
+                else "Optional. Accessibility, Installed apps, WayneUI restart button. One tap then turns Wi-Fi on or off, mobile data on and airplane mode off. If it's blocked: App info, the ⋮ menu, Allow restricted settings first.",
                 hasRestart, "Turn on",
             ) { AppLauncher.start(context, PhoneHelp.accessibilitySettings()) }
         }

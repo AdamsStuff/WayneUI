@@ -145,8 +145,8 @@ fun HelpScreen() {
                     Modifier.fillMaxWidth(), square = false,
                 )
             }
-            // Six square tiles, two across. Each tap toggles (Wi-Fi, data and airplane through the
-            // helper when it's on; otherwise Android's own switch opens).
+            // Six square tiles, two across. The helper, when it's on, taps the switch for Wi-Fi and
+            // for data or airplane mode that needs fixing; otherwise Android's own switch opens.
             TileRow(
                 tile(Icons.Outlined.Wifi, "Wi-Fi",
                     when {
@@ -176,10 +176,11 @@ fun HelpScreen() {
                         s.ringerMode == AudioManager.RINGER_MODE_VIBRATE -> "Vibrate"
                         else -> "Off"
                     },
-                    ok = s.ringerMode != AudioManager.RINGER_MODE_SILENT && !s.tooQuiet, action = null,
+                    ok = s.ringerMode == AudioManager.RINGER_MODE_NORMAL && !s.tooQuiet, action = null,
                 ) {
-                    // Too quiet: turn it up rather than move on to Vibrate.
-                    if (!s.tooQuiet) PhoneHelp.cycleRinger(context)
+                    // Vibrate, off or too quiet: one tap always goes to Ring, never to something quieter.
+                    val now = PhoneHelp.read(context)
+                    if (now.ringerMode == AudioManager.RINGER_MODE_NORMAL && !now.tooQuiet) PhoneHelp.vibrate(context)
                     else if (!PhoneHelp.ringerOn(context)) open(PhoneHelp.volumePanel())
                     tick++
                 },
@@ -258,7 +259,7 @@ private fun HelpTile(item: HelpItem, modifier: Modifier, square: Boolean = true)
     val state: @Composable () -> Unit = {
         Text(
             item.state, color = if (ok) Palette.Muted else Palette.Accent, fontSize = 19.sp,
-            fontWeight = if (ok) FontWeight.Normal else FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            fontWeight = if (ok) FontWeight.Normal else FontWeight.Bold, maxLines = if (square) 1 else 2, overflow = TextOverflow.Ellipsis,
         )
     }
     if (square) {

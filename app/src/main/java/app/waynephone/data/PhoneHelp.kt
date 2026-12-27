@@ -114,30 +114,22 @@ object PhoneHelp {
         audio.ringerMode == AudioManager.RINGER_MODE_NORMAL
     }.getOrDefault(false)
 
-    /**
-     * Ring → Vibrate → Off → Ring. Off (silent) needs Do Not Disturb access; without it the cycle
-     * is Ring ↔ Vibrate. Returns the new mode.
-     */
-    fun cycleRinger(c: Context): Int {
-        val audio = c.getSystemService(AudioManager::class.java) ?: return AudioManager.RINGER_MODE_NORMAL
-        val next = when (audio.ringerMode) {
-            AudioManager.RINGER_MODE_NORMAL -> AudioManager.RINGER_MODE_VIBRATE
-            AudioManager.RINGER_MODE_VIBRATE -> if (canControlDnd(c)) AudioManager.RINGER_MODE_SILENT else AudioManager.RINGER_MODE_NORMAL
-            else -> AudioManager.RINGER_MODE_NORMAL
-        }
-        if (next == AudioManager.RINGER_MODE_NORMAL) return if (ringerOn(c)) next else audio.ringerMode
-        runCatching { audio.ringerMode = next }
-        return audio.ringerMode
+    /** Ringer to vibrate. Getting back to Ring is [ringerOn]. */
+    fun vibrate(c: Context) {
+        runCatching { c.getSystemService(AudioManager::class.java)?.ringerMode = AudioManager.RINGER_MODE_VIBRATE }
     }
 
-    /** Flips Wi-Fi, mobile data or airplane mode (see [RestartHelper.flip]), else opens the switch. */
+    /**
+     * Opens the switch for Wi-Fi, mobile data or airplane mode, and has the helper tap it if that's
+     * safe ([helperMayFlip]). Reads the phone again: the tile he tapped can be a moment out of date.
+     */
     fun flip(c: Context, target: Switchable, open: (Intent) -> Unit) {
         val intent = when (target) {
             Switchable.WIFI -> wifiPanel()
             Switchable.DATA -> internetPanel()
             Switchable.AIRPLANE -> airplaneSettings()
         }
-        if (canRestart(c)) RestartHelper.expect(target)
+        RestartHelper.expect(target.takeIf { canRestart(c) && read(c).helperMayFlip(it) })
         open(intent)
     }
 
@@ -344,13 +336,23 @@ class RestartHelper : AccessibilityService() {
 
         fun powerMenu(): Boolean = instance?.performGlobalAction(GLOBAL_ACTION_POWER_DIALOG) == true
 
-        /** Tap [t]'s switch in the next system panel that opens within a few seconds. */
-        fun expect(t: Switchable) {
+        /** Tap [t]'s switch in the next system panel that opens within a few seconds; null taps nothing. */
+        fun expect(t: Switchable?) {
             if (instance == null) return
             pending = t
             pendingUntil = System.currentTimeMillis() + 6_000
         }
     }
+}
+
+/**
+ * Whether the helper may tap [t]'s switch for Wayne. It turns mobile data on and airplane mode off, never
+ * the other way: one stray tap would stop his calls and texts.
+ */
+internal fun PhoneStatus.helperMayFlip(t: Switchable): Boolean = when (t) {
+    Switchable.WIFI -> true
+    Switchable.DATA -> !mobileDataOn
+    Switchable.AIRPLANE -> airplaneOn
 }
 
 /** The settings family expects; any that differ show as an alert on the home screen. */

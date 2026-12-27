@@ -8,8 +8,8 @@ messages and missed calls shown front and center so they don't get lost in the n
 - **Tiles** open one app or a folder of apps. It starts with Settings, Apps
   (All Apps, plus whatever you pick with the small **Add apps** button in it), Phone and Messaging
   (WhatsApp, Text messages, Messenger: the ones installed); change them in Home Screen Configuration.
-- **Phone page** (the Phone tile): up to 6 people to call (4 fit best), the last 3 calls with a
-  Call button each, and **Dial a number** for the keypad. Every call asks "Call Linda?" first.
+- **Phone page** (the Phone tile): Favorites (up to 6 people), Recent, Keypad and Contacts, as tabs
+  at the bottom. Every call asks "Call Linda?" first.
 - **Nothing new:** a calm "No new messages or calls" line, and the calendar shows the next 3 events.
 - **Tap the time** (or **Alarms**, first in All Apps) for WayneUI's own Alarms and Timer page; a ringing alarm shows a big Stop button over the lock screen.
 - **Quick Settings:** Wi-Fi, internet, ringer, Do Not Disturb and airplane mode in plain words.
@@ -24,7 +24,7 @@ messages and missed calls shown front and center so they don't get lost in the n
   Home Screen Configuration.
 - **Voicemail** shows with new messages and missed calls.
 - **Settings (Home Screen Configuration):** press and hold the date for 7 seconds. A short menu; each row opens its own page. Change what tiles open, add
-  folders, pick which apps count as "new", turn the calendar on or off. "Switch to Samsung's home
+  folders, pick which apps count as "new", set the weather. "Switch to Samsung's home
   screen" there opens Android's Home app choice if WayneUI ever misbehaves.
 
 Kotlin + Jetpack Compose, minSdk 31. Built from the plumbing of
@@ -65,12 +65,13 @@ which wipes Wayne's setup (save it first: Settings, **Save or load setup**).
 ## Setting up Wayne's phone
 
 1. Copy the APK to the phone and open it. Allow "Install unknown apps" for the app you opened it from.
-2. Open **WayneUI**. Press and hold the date (under the clock) for 7 seconds, until it buzzes. This opens Home Screen Configuration.
-3. There, under **Phone setup**:
+2. Open **WayneUI**. It asks for its permissions (allow them all), then opens Android's notification access page;
+   if WayneUI can't be turned on there yet, see step 3. Then press and hold the date (under the clock) for 7 seconds, until it buzzes. This opens Home Screen Configuration.
+3. There, under **Permissions**, for anything not already allowed:
    - **Make Home**, and pick WayneUI.
    - **New message alerts → Turn on**. Android 13+ blocks this for sideloaded apps at first. If it
-     says "Restricted setting", tap **Open App info**, then the **⋮** menu → **Allow restricted
-     settings**, and try **Turn on** again.
+     says "Restricted setting", open Android's **Settings → Apps → WayneUI**, then the **⋮** menu →
+     **Allow restricted settings**, and try **Turn on** again.
    - **Calendar → Allow**.
    - **Phone page → Allow** (recent calls, and ringing straight after "Call …?").
    - **Do not disturb control → Allow** (lets Quick Settings turn Do Not Disturb off).
@@ -78,9 +79,10 @@ which wipes Wayne's setup (save it first: Settings, **Save or load setup**).
      This lets Restart open the power menu (it may also need "Allow restricted settings").
      Without it, Restart shows the side-button steps instead.
 4. Under **Weather**, type his town and tap **Find**, then pick it (Open-Meteo, no account needed). Optionally, **Choose app** under it so tapping the weather opens his weather app.
-5. Under **Phone page: people to call**, tap **Add a person from Contacts** for each favorite.
-   Check the tiles and the Messaging folder, and tick the apps under **Show new messages from**.
-6. In Samsung's battery settings, make sure WayneUI isn't in "Sleeping apps" or "Deep sleeping apps".
+5. Under **Phone page**, tap **Add a person from Contacts** for each favorite.
+   Check **Home tiles** and the Messaging folder, and tick the apps under **Message Notifications**.
+6. Tap the time on home, add his alarms, and tap **Fix this** on every warning there (such as battery saving).
+   In Samsung's battery settings, make sure WayneUI isn't in "Sleeping apps" or "Deep sleeping apps".
 7. **Save or load setup → Save to a file**, to Google Drive. After a reset or on a new phone, **Load from a file** brings back
    the tiles, people to call, alarms and choices; permissions (step 3) are still by hand.
 

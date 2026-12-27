@@ -34,6 +34,17 @@ class AppsFolderTest : WayneTest() {
             listOf(AppLauncher.ALL_APPS, "com.android.settings"),
             Prefs.tiles(ctx).first { it.id == "apps" }.packages,
         )
+
+        // Unticking All Apps doesn't take it away: it holds every other app, and Alarms.
+        tap("+  Add apps")
+        tap("All Apps")
+        tap("Done")
+        see("+  Add apps")
+        see("All Apps")
+        assertEquals(
+            listOf(AppLauncher.ALL_APPS, "com.android.settings"),
+            Prefs.tiles(ctx).first { it.id == "apps" }.packages,
+        )
         pressBack()
         assertHome()
     }

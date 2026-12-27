@@ -370,7 +370,7 @@ private fun Root(homePresses: Int) {
                     else FolderScreen(tile, unread, onApp = {
                         if (it == AppLauncher.ALL_APPS) screen = Screen.AllApps
                         else openApp(it)
-                    }, onAddApps = if (tile.icon == TileIcon.APPS) ({ screen = Screen.AddApps(tile.id) }) else null)
+                    }, onAddApps = if (tile.id == "apps" || (tile.icon == TileIcon.APPS && AppLauncher.ALL_APPS in tile.packages)) ({ screen = Screen.AddApps(tile.id) }) else null)
                 }
                 is Screen.AddApps -> CompositionLocalProvider(LocalDensity provides setupDensity) {
                     val back = { screen = Screen.Folder(s.tileId) }
@@ -378,7 +378,11 @@ private fun Root(homePresses: Int) {
                         multi = true,
                         selected = tiles.firstOrNull { it.id == s.tileId }?.packages.orEmpty(),
                         onDone = { picked ->
-                            tiles = tiles.map { if (it.id == s.tileId) it.copy(packages = picked) else it }
+                            // Wayne can get here, so All Apps can't be taken out (it holds Alarms too); family can, in Setup.
+                            tiles = tiles.map {
+                                if (it.id != s.tileId) it
+                                else it.copy(packages = (it.packages.filter { p -> p == AppLauncher.ALL_APPS } + picked).distinct())
+                            }
                             Prefs.saveTiles(context, tiles)
                             back()
                         },

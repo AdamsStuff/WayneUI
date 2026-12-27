@@ -5,8 +5,10 @@ import app.waynephone.data.AlertOpens
 import app.waynephone.data.HomeAlert
 import app.waynephone.data.Need
 import app.waynephone.data.PhoneStatus
+import app.waynephone.data.Switchable
 import app.waynephone.data.Watch
 import app.waynephone.data.alerts
+import app.waynephone.data.helperMayFlip
 import app.waynephone.data.homeAlerts
 import app.waynephone.data.raisedVolume
 import app.waynephone.data.tooQuiet
@@ -40,6 +42,13 @@ class AlertsTest {
         listOf("Do Not Disturb is on"),
         fine.copy(dndOn = true).alerts(all),
     )
+
+    @Test fun helperOnlyPutsDataAndAirplaneModeRight() {
+        assertFalse(fine.helperMayFlip(Switchable.DATA))
+        assertFalse(fine.helperMayFlip(Switchable.AIRPLANE))
+        assertTrue(fine.copy(mobileDataOn = false).helperMayFlip(Switchable.DATA))
+        assertTrue(fine.copy(airplaneOn = true).helperMayFlip(Switchable.AIRPLANE))
+    }
 
     // Ring and message volume out of 7, as on the CI emulator (5 and 5 by default).
     private fun volumes(ring: Int, message: Int, max: Int = 7) =

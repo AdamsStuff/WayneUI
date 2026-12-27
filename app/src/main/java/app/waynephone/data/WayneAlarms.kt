@@ -457,8 +457,18 @@ object AlarmHealth {
 
 /** An alarm, snooze or the timer is due: start ringing. Only our own PendingIntents reach it. */
 class AlarmReceiver : BroadcastReceiver() {
+    private companion object {
+        /** Kept here because Android drops a wake lock that nothing holds on to. */
+        var awake: PowerManager.WakeLock? = null
+    }
+
     override fun onReceive(c: Context, intent: Intent) {
         if (intent.action == AlarmScheduler.ACTION_RING) {
+            // Android lets the phone sleep again once this returns: stay awake until RingService has its own lock.
+            runCatching {
+                awake = c.getSystemService(PowerManager::class.java)
+                    .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "WayneUI:ring-start").apply { acquire(30_000L) }
+            }
             RingService.start(c, intent.getIntExtra(AlarmScheduler.EXTRA_SLOT, -1))
         }
     }

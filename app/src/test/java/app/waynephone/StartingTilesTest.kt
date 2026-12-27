@@ -1,17 +1,9 @@
 package app.waynephone
 
-import app.waynephone.data.ClockTimerStore
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
 import org.junit.Test
 
-class TimerAndTilesTest {
-    @Test fun remaining() {
-        assertEquals(272_000L, ClockTimerStore.remainingMs("4:32"))
-        assertEquals(3_872_000L, ClockTimerStore.remainingMs("1:04:32"))
-        assertNull(ClockTimerStore.remainingMs("0:00"))
-    }
-
+class StartingTilesTest {
     private fun tile(id: String, pkgs: List<String>) = Tile(id, id, TileKind.APP, pkgs, TileIcon.STAR, TileColor.BLUE)
 
     @Test fun quickSettingsTakesUnusedSpot() {
