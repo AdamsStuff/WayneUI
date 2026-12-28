@@ -75,6 +75,13 @@ object Prefs {
     fun unreadApps(c: Context): Set<String> =
         p(c).getStringSet("unreadApps", null)?.toSet() ?: Defaults.unreadApps(c).also { saveUnreadApps(c, it) }
 
+    /**
+     * [tiles] and [unreadApps] for the activity log's own thread: they only read. The usual ones save the
+     * first-run choices when there are none yet, which from there could land on top of a choice just made.
+     */
+    internal fun peekTiles(c: Context): List<Tile> = TileCodec.decode(p(c).getString("tiles", null)).orEmpty()
+    internal fun peekUnreadApps(c: Context): Set<String> = p(c).getStringSet("unreadApps", null)?.toSet() ?: Defaults.unreadApps(c)
+
     fun saveUnreadApps(c: Context, apps: Set<String>) {
         p(c).edit().putStringSet("unreadApps", apps).apply()
     }

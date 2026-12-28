@@ -29,8 +29,9 @@ class ActivityLogScreenTest : WayneTest() {
     private fun assertPrivate(log: String) =
         listOf("Lindakins", "Sunday", "5551234", "tablets").forEach { assertFalse("\"$it\" in the log:\n$log", it in log) }
 
+    /** One test, not three: each takes most of a minute to close Home, and a run has a time limit. */
     @Test
-    fun messagesAndCallsWithoutNames() {
+    fun logsWithoutNamesThenSharesAndTurnsOff() {
         assertHome()
         arrive(message("Lindakins", "See you Sunday"), missedCall("Bobbert", "5551234567"))
         arrive(missedCall("Bobbert", "5551234567"))
@@ -40,10 +41,12 @@ class ActivityLogScreenTest : WayneTest() {
         assertTrue(log, Regex("message +missed call, .*person \\d+: came up on home").containsMatchIn(log))
         assertPrivate(log)
         assertFalse(log, "Bobbert" in log)
+        alarmFromSetToStopped()
+        pressHome()
+        shareAndTurnOff()
     }
 
-    @Test
-    fun anAlarmFromSetToStopped() {
+    private fun alarmFromSetToStopped() {
         allowAlarms()
         AlarmStore.save(ctx, WayneAlarm(0, 8, 0, "Morning tablets", AlarmDays.EVERY_DAY, true))
         AlarmStore.setSnooze(ctx, 0, System.currentTimeMillis() + 3_000)
@@ -54,8 +57,7 @@ class ActivityLogScreenTest : WayneTest() {
         assertPrivate(log)
     }
 
-    @Test
-    fun sharedFromConfigurationAndTurnedOff() {
+    private fun shareAndTurnOff() {
         assertHome()
         holdDate()
         tap("Share log")

@@ -40,10 +40,9 @@ object Needs {
      * so nothing from it can reach home. Only apps on his tiles, or the phone's own for calls and
      * texts: one he never opens shouldn't warn. Android 13+ (before that, apps can't tell).
      */
-    fun silenced(c: Context): String? {
+    fun silenced(c: Context, tiles: List<app.waynephone.Tile> = app.waynephone.Prefs.tiles(c), new: Set<String> = app.waynephone.Prefs.unreadApps(c)): String? {
         if (android.os.Build.VERSION.SDK_INT < 33) return null
-        val his = app.waynephone.Prefs.tiles(c).flatMap { it.packages } + app.waynephone.Defaults.sms(c) + app.waynephone.Defaults.dialer(c)
-        val new = app.waynephone.Prefs.unreadApps(c)
+        val his = tiles.flatMap { it.packages } + app.waynephone.Defaults.sms(c) + app.waynephone.Defaults.dialer(c)
         return his.distinct().filter { it in new }.firstOrNull { notificationsOff(c, it) }
     }
 

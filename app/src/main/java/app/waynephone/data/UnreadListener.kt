@@ -114,7 +114,7 @@ object UnreadStore {
     }
 
     /** Whether family chose this item's app to show as new on home. */
-    private fun counts(c: Context, u: Unread) = app.waynephone.Prefs.unreadApps(c).let { apps ->
+    private fun counts(c: Context, u: Unread, chosen: Set<String> = app.waynephone.Prefs.unreadApps(c)) = chosen.let { apps ->
         u.pkg in apps || (u.voicemail && apps.any { app.waynephone.Defaults.isDialer(c, it) })
     }
 
@@ -132,7 +132,7 @@ object UnreadStore {
         _items.value = (live + kept.filter { it.key !in liveKeys }).sortedByDescending { it.time }
         prefs?.edit()?.putString("kept", KeptCodec.encode(kept))?.putString("live", KeptCodec.encode(live))?.apply()
         log?.let { c ->
-            ActivityLog.items(c, before, _items.value, why, HashMap(reasons), restored) { counts(c, it) }
+            ActivityLog.items(c, before, _items.value, why, HashMap(reasons), restored) { counts(c, it, app.waynephone.Prefs.peekUnreadApps(c)) }
             restored = emptySet()
             reasons.keys.retainAll(_items.value.map { it.key }.toSet())
         }
@@ -147,7 +147,7 @@ object UnreadStore {
     /** Swiped away (not opened): keep showing it on home. */
     internal fun keep(c: Context, u: Unread) {
         load(c)
-        if (counts(c, u)) ActivityLog.item(c, u, "notification gone, kept on home: ${reasons.remove(u.key) ?: "not opened"}")
+        if (counts(c, u, app.waynephone.Prefs.peekUnreadApps(c))) ActivityLog.item(c, u, "notification gone, kept on home: ${reasons.remove(u.key) ?: "not opened"}")
         kept = kept.filter { it.key != u.key } + u
         publish()
     }

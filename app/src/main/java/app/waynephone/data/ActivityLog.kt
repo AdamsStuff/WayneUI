@@ -22,6 +22,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import app.waynephone.AppLauncher
 import app.waynephone.BuildConfig
+import app.waynephone.Prefs
 import java.io.File
 import java.security.MessageDigest
 import java.time.Instant
@@ -43,7 +44,8 @@ import java.util.concurrent.atomic.AtomicBoolean
  *
  * Two rules:
  * - Never a name, a phone number, message text or an alarm's name. People are "person 2".
- * - Never in the way of an alarm or a message: everything is caught, and done on a thread of its own.
+ * - Never in the way of an alarm or a message: everything is caught, and done on a thread of its own,
+ *   which only reads WayneUI's settings (see [Prefs.peekUnreadApps]).
  */
 
 /** The wording and the rules, apart from Android so they can be tested. */
@@ -338,7 +340,7 @@ object ActivityLog {
         check("Installing updates") { allowed(Updater.allowed(c)) }
         // Needs the family's settings, which can't be read before the first unlock.
         check("Message apps with notifications off") {
-            if (c.getSystemService(UserManager::class.java).isUserUnlocked) Needs.silenced(c)?.let { AppLauncher.label(c, it) } ?: "none" else null
+            if (c.getSystemService(UserManager::class.java).isUserUnlocked) Needs.silenced(c, Prefs.peekTiles(c), Prefs.peekUnreadApps(c))?.let { AppLauncher.label(c, it) } ?: "none" else null
         }
     }
 
