@@ -32,6 +32,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.waynephone.AppLauncher
@@ -60,26 +61,15 @@ fun FolderScreen(tile: Tile, unread: List<Unread>, onApp: (String) -> Unit, onAd
             Icon(tile.icon.vector(), contentDescription = null, tint = colors.mark, modifier = Modifier.size(40.dp))
             Text(tile.label, color = Palette.Text, fontSize = 40.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        // One column of big rows while they fit; otherwise two across, so nothing needs scrolling.
+        // One column of big rows while they fit; otherwise two across, with pages like All Apps. Nothing scrolls.
         BoxWithConstraints(Modifier.weight(1f, fill = false)) {
             val n = tile.packages.size
             val listHeight = 104.dp * n + 14.dp * (n - 1).coerceAtLeast(0)
             if (listHeight <= maxHeight || n < 3) {
-                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     tile.packages.forEach { pkg -> AppRow(pkg, unread.filter { it.pkg == pkg }, onApp) }
                 }
-            } else {
-                val rows = (n + 1) / 2
-                val cell = ((maxHeight - 12.dp * (rows - 1)) / rows).coerceIn(112.dp, 190.dp)
-                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    tile.packages.chunked(2).forEach { pair ->
-                        Row(Modifier.fillMaxWidth().height(cell), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            pair.forEach { pkg -> AppCell(pkg, unread.filter { it.pkg == pkg }, onApp, Modifier.weight(1f).fillMaxHeight()) }
-                            if (pair.size == 1) Spacer(Modifier.weight(1f))
-                        }
-                    }
-                }
-            }
+            } else PagedApps(tile.packages, unread, onApp)
         }
         // For family, mostly: easy to find when looked for, but plain, so it doesn't compete with the apps.
         if (onAddApps != null) Box(
@@ -184,7 +174,6 @@ fun AllNewScreen(now: Long, unread: List<Unread>, onOpen: (Unread) -> Unit) {
 fun AllAppsScreen(onApp: (String) -> Unit) {
     val context = LocalContext.current
     val apps = remember { listOf(AppLauncher.ALARMS) + AppLauncher.installedApps(context).map { it.pkg } }
-    var page by remember { mutableIntStateOf(0) }
     Column(
         Modifier
             .fillMaxSize()
@@ -197,47 +186,60 @@ fun AllAppsScreen(onApp: (String) -> Unit) {
             AppIcon(AppLauncher.ALL_APPS, 40.dp)
             Text("All Apps", color = Palette.Text, fontSize = 40.sp, fontWeight = FontWeight.Bold)
         }
-        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
-            fun rowsIn(h: androidx.compose.ui.unit.Dp) = ((h + 12.dp) / 132.dp).toInt().coerceAtLeast(1)
-            // Leave room for the Back / More buttons only when one page isn't enough.
-            val onePage = apps.size <= rowsIn(maxHeight) * 2
-            val gridHeight = if (onePage) maxHeight else maxHeight - 86.dp
-            val rows = rowsIn(gridHeight)
-            val perPage = rows * 2
-            val pages = ((apps.size + perPage - 1) / perPage).coerceAtLeast(1)
-            val current = page.coerceIn(0, pages - 1)
-            val cell = (gridHeight - 12.dp * (rows - 1)) / rows
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                apps.drop(current * perPage).take(perPage).chunked(2).forEach { pair ->
-                    Row(Modifier.fillMaxWidth().height(cell), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        pair.forEach { pkg -> AppCell(pkg, emptyList(), onApp, Modifier.weight(1f).fillMaxHeight()) }
-                        if (pair.size == 1) Spacer(Modifier.weight(1f))
-                    }
+        PagedApps(apps, emptyList(), onApp, Modifier.weight(1f))
+    }
+}
+
+/**
+ * Apps two across: all on one page when they fit, otherwise a page at a time with big Back / More
+ * buttons. Those buttons say when something new is waiting on a page that isn't showing.
+ */
+@Composable
+private fun PagedApps(apps: List<String>, unread: List<Unread>, onApp: (String) -> Unit, modifier: Modifier = Modifier) {
+    var page by remember { mutableIntStateOf(0) }
+    BoxWithConstraints(modifier.fillMaxWidth()) {
+        fun rowsIn(h: Dp) = ((h + 12.dp) / 132.dp).toInt().coerceAtLeast(1)
+        // Leave room for the Back / More buttons only when one page isn't enough.
+        val onePage = apps.size <= rowsIn(maxHeight) * 2
+        val gridHeight = if (onePage) maxHeight else maxHeight - 86.dp
+        val rows = if (onePage) (apps.size + 1) / 2 else rowsIn(gridHeight)
+        val perPage = (rows * 2).coerceAtLeast(1)
+        val pages = ((apps.size + perPage - 1) / perPage).coerceAtLeast(1)
+        val current = page.coerceIn(0, pages - 1)
+        val cell = ((gridHeight - 12.dp * (rows - 1)) / rows.coerceAtLeast(1)).coerceAtMost(190.dp)
+        Column(if (onePage) Modifier else Modifier.height(maxHeight), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            apps.drop(current * perPage).take(perPage).chunked(2).forEach { pair ->
+                Row(Modifier.fillMaxWidth().height(cell), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    pair.forEach { pkg -> AppCell(pkg, unread.filter { it.pkg == pkg }, onApp, Modifier.weight(1f).fillMaxHeight()) }
+                    if (pair.size == 1) Spacer(Modifier.weight(1f))
                 }
             }
-            if (pages > 1) {
-                Row(
-                    Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(72.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    PageButton("‹  Back", enabled = current > 0, Modifier.weight(1f)) { page = current - 1 }
-                    Text("${current + 1} of $pages", color = Palette.Muted, fontSize = 20.sp)
-                    PageButton("More  ›", enabled = current < pages - 1, Modifier.weight(1f)) { page = current + 1 }
-                }
+        }
+        if (pages > 1) {
+            fun newIn(pkgs: List<String>) = unread.count { it.pkg in pkgs }
+            Row(
+                Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(72.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                PageButton("‹  Back", enabled = current > 0, newIn(apps.take(current * perPage)), Modifier.weight(1f)) { page = current - 1 }
+                Text("${current + 1} of $pages", color = Palette.Muted, fontSize = 20.sp)
+                PageButton("More  ›", enabled = current < pages - 1, newIn(apps.drop((current + 1) * perPage)), Modifier.weight(1f)) { page = current + 1 }
             }
         }
     }
 }
 
 @Composable
-private fun PageButton(text: String, enabled: Boolean, modifier: Modifier, onTap: () -> Unit) {
-    Box(
+private fun PageButton(text: String, enabled: Boolean, newCount: Int, modifier: Modifier, onTap: () -> Unit) {
+    Column(
         modifier
             .fillMaxHeight()
-            .bigTap(RoundedCornerShape(20.dp), if (enabled) Palette.Card else Palette.Bg, border = Palette.CardBorder) { if (enabled) onTap() },
-        contentAlignment = Alignment.Center,
+            .bigTap(RoundedCornerShape(20.dp), if (enabled) Palette.Card else Palette.Bg, border = if (newCount > 0) Palette.Accent else Palette.CardBorder) { if (enabled) onTap() },
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
     ) {
-        Text(text, color = if (enabled) Palette.Text else Palette.CardBorder, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+        Text(text, color = if (enabled) Palette.Text else Palette.CardBorder, fontSize = 24.sp, lineHeight = 28.sp, fontWeight = FontWeight.Bold)
+        if (newCount > 0) Text("$newCount new", color = Palette.Accent, fontSize = 20.sp, lineHeight = 24.sp, fontWeight = FontWeight.Bold, maxLines = 1)
     }
 }
