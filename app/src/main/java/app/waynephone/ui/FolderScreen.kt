@@ -160,10 +160,10 @@ fun AllNewScreen(now: Long, unread: List<Unread>, onOpen: (Unread) -> Unit) {
 /**
  * Every app on the phone, two across, a page at a time with big Back / More buttons instead of
  * scrolling (taps only). Opened from an "All Apps" entry in a folder or tile. WayneUI's own alarms
- * come first, in case he forgets that the time on home opens them.
+ * come first, in case he forgets that the time on home opens them. Search finds one by name.
  */
 @Composable
-fun AllAppsScreen(onApp: (String) -> Unit) {
+fun AllAppsScreen(onApp: (String) -> Unit, onSearch: () -> Unit) {
     val context = LocalContext.current
     val apps = remember { listOf(AppLauncher.ALARMS) + AppLauncher.installedApps(context).map { it.pkg } }
     Column(
@@ -174,9 +174,9 @@ fun AllAppsScreen(onApp: (String) -> Unit) {
             .padding(horizontal = 20.dp, vertical = 18.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp), modifier = Modifier.padding(horizontal = 6.dp)) {
-            AppIcon(AppLauncher.ALL_APPS, 40.dp)
-            Text("All Apps", color = Palette.Text, fontSize = 40.sp, fontWeight = FontWeight.Bold)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp), modifier = Modifier.padding(start = 6.dp)) {
+            Text("All Apps", color = Palette.Text, fontSize = 40.sp, fontWeight = FontWeight.Bold, maxLines = 1, modifier = Modifier.weight(1f))
+            SearchButton(onSearch)
         }
         PagedApps(apps, emptyList(), onApp, Modifier.weight(1f))
     }

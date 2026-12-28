@@ -10,6 +10,7 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import androidx.test.espresso.intent.Intents.intended
 import androidx.test.espresso.intent.matcher.IntentMatchers.hasAction
 import androidx.test.espresso.intent.matcher.IntentMatchers.hasExtra
@@ -182,6 +183,36 @@ class NavigationTest : WayneTest() {
         tap("All Apps")
         tap("Alarms")
         see("No alarms set")
+        pressBack()
+        assertHome()
+    }
+
+    @Test
+    fun searchAllApps() {
+        tap("Messaging")
+        tap("All Apps")
+        tap("Search")
+        see("Type the first few letters of the app's name.")
+        compose.onNode(hasSetTextAction()).performTextInput("zzqq")
+        see("No app has that name. Check the spelling, or try fewer letters.")
+        compose.onNode(hasSetTextAction()).performTextReplacement("timer")
+        tap("Alarms")
+        see("No alarms set")
+        pressBack()
+        assertHome()
+    }
+
+    @Test
+    fun backFromSearchGoesToAllApps() {
+        tap("Messaging")
+        tap("All Apps")
+        tap("Search")
+        see("Type the first few letters of the app's name.")
+        // The first Back may only put the keyboard away.
+        pressBack()
+        Thread.sleep(500)
+        if (!exists("All Apps")) pressBack()
+        see("All Apps")
         pressBack()
         assertHome()
     }
