@@ -98,6 +98,20 @@ class WayneAlarmsTest {
         assertEquals(listOf(dentist), AlarmMath.withNextAlarm(listOf(dentist), alarms.map { it.copy(on = false) }, now))
     }
 
+    @Test fun homeSaysWhenAnAlarmIsWithinFourHours() {
+        val alarms = listOf(alarm(8, 0), alarm(20, 0, slot = 1).copy(name = "Evening tablets"))
+        assertNull(AlarmMath.ringSoon(alarms, at(2026, 12, 7, 15, 59)))
+        val soon = AlarmMath.ringSoon(alarms, at(2026, 12, 7, 16, 0))!!
+        assertEquals("Evening tablets", soon.alarm.name)
+        assertEquals(at(2026, 12, 7, 20, 0).toInstant().toEpochMilli(), soon.at)
+        // Over midnight; and never one that's off.
+        assertEquals(0, AlarmMath.ringSoon(listOf(alarm(1, 0)), at(2026, 12, 7, 22, 0))!!.alarm.slot)
+        assertNull(AlarmMath.ringSoon(alarms.map { it.copy(on = false) }, at(2026, 12, 7, 16, 0)))
+        // Snoozed at 8 until 8:10: that ring, not tomorrow's.
+        val snoozed = at(2026, 12, 7, 20, 10).toInstant().toEpochMilli()
+        assertEquals(snoozed, AlarmMath.ringSoon(alarms, at(2026, 12, 7, 20, 1)) { if (it == 1) snoozed else 0L }!!.at)
+    }
+
     @Test fun anyNameCanBeTyped() {
         assertEquals("Water the plants", AlarmMath.savedName(" Water the plants "))
         assertEquals("Alarm", AlarmMath.savedName("  "))

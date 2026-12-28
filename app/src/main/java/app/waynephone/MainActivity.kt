@@ -205,7 +205,11 @@ private fun Root(homePresses: Int) {
     // Wayne's next alarm shows in "Coming up" among his appointments.
     val alarmChanges by app.waynephone.data.AlarmStore.changes.collectAsState()
     val homeEvents = remember(events, alarmChanges, now / MINUTE) {
-        app.waynephone.data.AlarmMath.withNextAlarm(events, app.waynephone.data.AlarmStore.alarms(context), java.time.ZonedDateTime.now()) { app.waynephone.data.AlarmStore.nextDue(context, it) }
+        app.waynephone.data.AlarmMath.withNextAlarm(events, app.waynephone.data.AlarmStore.alarms(context), java.time.ZonedDateTime.now()) { app.waynephone.data.AlarmStore.nextOff(context, it) }
+    }
+    // Within 4 hours of ringing it has a bar under the clock instead.
+    val alarmSoon = remember(alarmChanges, now / MINUTE) {
+        app.waynephone.data.AlarmMath.ringSoon(app.waynephone.data.AlarmStore.alarms(context), java.time.ZonedDateTime.now()) { app.waynephone.data.AlarmStore.nextOff(context, it) }
     }
 
     // Weather: from the saved reading straight away, then at most every 15 minutes.
@@ -390,6 +394,7 @@ private fun Root(homePresses: Int) {
                         photo = photo,
                         alerts = lines.map { it.text },
                         settingsTag = if (hasSettingsTile) app.waynephone.data.settingsTag(alerts) else null,
+                        alarmSoon = alarmSoon,
                         ringing = ringing?.title,
                         onRinging = { AppLauncher.start(context, Intent(context, RingActivity::class.java)) },
                         onAlertTap = {
