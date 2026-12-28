@@ -24,6 +24,7 @@ calls and texts. The #1 job: he must not miss texts or calls.
 - `data/Updater.kt` installs updates family sends (the `wayne` GitHub release, filled by Build APK's "Send to Wayne's phone") while the phone is unused; runs in its own `:update` process.
 - `data/ActivityLog.kt` the activity log family shares from Home Screen Configuration (Share log): two weeks, on the phone only. Never log a name, number, message text or alarm name, and never let it throw or block (alarms and messages come first).
 - `data/Calls.kt` favorites, recent calls, contacts and calling for the Phone page (`ui/PhoneScreen.kt`: Favorites/Recent/Keypad/Contacts tabs, no scrolling, and the "Call …?" confirm).
+- `AppSearch.kt` name matching for All Apps' Search (`ui/FindAppScreen.kt`).
 - `ui/`: HomeScreen, PhoneScreen, FolderScreen (+ AllNewScreen), HelpScreen, SetupScreen (Home Screen Configuration), Palette.
 
 ## Commands

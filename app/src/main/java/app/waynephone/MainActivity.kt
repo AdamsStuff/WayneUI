@@ -103,6 +103,8 @@ private sealed interface Screen {
     /** [missed] is set for a missed call's Call button; Cancel returns to [back]. */
     data class ConfirmCall(val name: String, val number: String, val back: Screen = Phone, val missed: Unread? = null) : Screen
     data object AllApps : Screen
+    /** Search, from All Apps. */
+    data object FindApp : Screen
     data object Setup : Screen
     /** Quick Settings (troubleshooting). For now opened from Setup; how Wayne reaches it is still to decide. */
     data object Help : Screen
@@ -553,7 +555,11 @@ private fun Root(homePresses: Int) {
                     )
                 }
                 Screen.AllApps -> CompositionLocalProvider(LocalDensity provides wayneDensity) {
-                    AllAppsScreen(onApp = openApp)
+                    AllAppsScreen(onApp = openApp, onSearch = { screen = Screen.FindApp })
+                }
+                Screen.FindApp -> CompositionLocalProvider(LocalDensity provides wayneDensity) {
+                    BackHandler { screen = Screen.AllApps }
+                    app.waynephone.ui.FindAppScreen(onApp = openApp)
                 }
                 Screen.AllNew -> CompositionLocalProvider(LocalDensity provides wayneDensity) {
                     AllNewScreen(now, unread, onOpen = open)

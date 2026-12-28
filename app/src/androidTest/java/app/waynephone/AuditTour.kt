@@ -9,8 +9,10 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasScrollToNodeAction
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -213,6 +215,12 @@ class AuditTour : WayneTest() {
             shot("messaging-folder")
             tap("All Apps")
             shot("all-apps")
+            tap("Search")
+            shot("search")
+            compose.onNode(hasSetTextAction()).performTextInput("m")
+            shot("search-many")
+            compose.onNode(hasSetTextAction()).performTextInput("ess")
+            shot("search-one")
         }
         stop("phone") {
             arrive()
