@@ -46,6 +46,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.waynephone.AppLauncher
@@ -79,7 +80,7 @@ private sealed interface AlarmStep {
 }
 
 /**
- * Tapping the time on home: WayneUI's own alarms (up to three) and a timer, on two tabs. Opens on
+ * Tapping the time on home: WayneUI's own alarms (up to six) and a timer, on two tabs. Opens on
  * Alarms. Wayne can change alarms, but nothing changes by accident: an alarm changes only on
  * "Save alarm", and turning one off or deleting it asks first.
  */
@@ -90,7 +91,9 @@ fun ClockScreen(now: Long, onHome: () -> Unit = {}) {
     val alarms = remember(changes) { AlarmStore.alarms(context).sortedBy { it.minuteOfDay } }
     var tab by remember { mutableStateOf(ClockTab.ALARMS) }
     var step by remember { mutableStateOf<AlarmStep?>(null) }
-    remember(step) { TapGuard.hold() }
+    // Kept here so he comes back to the same alarms after changing one.
+    var page by remember { mutableIntStateOf(0) }
+    remember(step, page) { TapGuard.hold() }
     // Missed alarms stay, here and on home, until Wayne taps OK on them.
     val missed = remember(changes) { AlarmStore.missed(context) }
     // The page shifts when the card comes or goes; also, a double tap on OK mustn't clear ones he hasn't seen.
@@ -147,7 +150,8 @@ fun ClockScreen(now: Long, onHome: () -> Unit = {}) {
                 Column(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     when (tab) {
                         ClockTab.ALARMS -> AlarmsTab(
-                            now, alarms, missed, problems, orange, fix,
+                            now, alarms, missed, problems, page, orange, fix,
+                            onPage = { page = it },
                             onSeen = { AlarmStore.clearMissed(context, it) },
                             onOpen = { step = AlarmStep.Edit(it, isNew = false) },
                             onToggle = { a -> if (a.on) step = AlarmStep.ConfirmOff(a) else AlarmStore.save(context, a.copy(on = true)) },
@@ -180,8 +184,10 @@ private fun ColumnScope.AlarmsTab(
     alarms: List<WayneAlarm>,
     missed: List<String>,
     problems: List<AlarmProblem>,
+    page: Int,
     orange: Palette.TileColors,
     fix: (AlarmProblem) -> Unit,
+    onPage: (Int) -> Unit,
     onSeen: (List<String>) -> Unit,
     onOpen: (WayneAlarm) -> Unit,
     onToggle: (WayneAlarm) -> Unit,
@@ -190,7 +196,7 @@ private fun ColumnScope.AlarmsTab(
     val zone = ZoneId.systemDefault()
     val p = problems.firstOrNull()
     if (missed.isNotEmpty()) {
-        // In place of the problem card or "Next" line, so three alarms still fit below.
+        // In place of the problem card or "Next" line, so the alarms still fit below.
         MissedCard(missed, Instant.ofEpochMilli(now).atZone(zone).toLocalDate(), onSeen)
     } else if (p != null) {
         // One problem at a time, with its fix; the next shows once it's sorted.
@@ -221,16 +227,25 @@ private fun ColumnScope.AlarmsTab(
         }
         Text(line, color = Palette.Soft, fontSize = 22.sp, fontWeight = FontWeight.Bold, lineHeight = 27.sp, modifier = Modifier.padding(horizontal = 6.dp))
     }
-    if (alarms.isNotEmpty()) {
+    // All on one page, or three at a time while a card above takes the room.
+    val pages = AlarmMath.pages(alarms.size, card = missed.isNotEmpty() || p != null)
+    val current = page.coerceIn(0, pages - 1)
+    val shown = if (pages == 1) alarms else alarms.drop(current * AlarmMath.ROOMY).take(AlarmMath.ROOMY)
+    if (shown.isNotEmpty()) {
         Column(Modifier.fillMaxWidth().background(Palette.AlarmList, RoundedCornerShape(20.dp))) {
-            alarms.forEachIndexed { i, a ->
+            shown.forEachIndexed { i, a ->
                 if (i > 0) Box(Modifier.fillMaxWidth().height(2.dp).background(Palette.AlarmPanelLine))
-                AlarmRow(a, orange, onOpen = { onOpen(a) }, onToggle = { onToggle(a) })
+                AlarmRow(a, orange, short = alarms.size > AlarmMath.ROOMY, onOpen = { onOpen(a) }, onToggle = { onToggle(a) })
             }
         }
     }
-    AlarmMath.freeSlot(alarms)?.let { slot ->
-        BigButton("Add alarm", Palette.Card, Palette.CardBorder, orange.mark, icon = Icons.Filled.Add) { onAdd(slot) }
+    val free = AlarmMath.freeSlot(alarms)
+    if (pages > 1 || free != null) {
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (current > 0) BigButton("‹  Back", Palette.Card, Palette.CardBorder, Palette.Text, Modifier.weight(1f)) { onPage(current - 1) }
+            if (current < pages - 1) BigButton("More  ›", Palette.Card, Palette.CardBorder, Palette.Text, Modifier.weight(1f)) { onPage(current + 1) }
+            if (free != null) BigButton("Add alarm", Palette.Card, Palette.CardBorder, orange.mark, Modifier.weight(1f), icon = Icons.Filled.Add) { onAdd(free) }
+        }
     }
 }
 
@@ -253,19 +268,21 @@ private fun MissedCard(missed: List<String>, today: LocalDate, onSeen: (List<Str
 }
 
 @Composable
-private fun AlarmRow(a: WayneAlarm, orange: Palette.TileColors, onOpen: () -> Unit, onToggle: () -> Unit) {
+private fun AlarmRow(a: WayneAlarm, orange: Palette.TileColors, short: Boolean, onOpen: () -> Unit, onToggle: () -> Unit) {
     val ink = if (a.on) Palette.Text else Palette.Muted
-    Row(Modifier.fillMaxWidth().heightIn(min = 96.dp).padding(end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().heightIn(min = if (short) 72.dp else 96.dp).padding(end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         // Tapping the time and name opens Set alarm.
         Column(
-            Modifier.weight(1f).bigTap(RoundedCornerShape(18.dp), Color.Transparent) { onOpen() }.padding(horizontal = 16.dp, vertical = 10.dp),
+            Modifier.weight(1f).bigTap(RoundedCornerShape(18.dp), Color.Transparent) { onOpen() }.padding(horizontal = 16.dp, vertical = if (short) 4.dp else 10.dp),
         ) {
             Row(verticalAlignment = Alignment.Bottom) {
-                Text("%d:%02d".format((a.hour + 11) % 12 + 1, a.minute), color = ink, fontSize = 34.sp, fontWeight = FontWeight.Bold, lineHeight = 36.sp)
+                Text("%d:%02d".format((a.hour + 11) % 12 + 1, a.minute), color = ink, fontSize = if (short) 30.sp else 34.sp, fontWeight = FontWeight.Bold, lineHeight = if (short) 34.sp else 36.sp)
                 Text(if (a.hour < 12) "AM" else "PM", color = ink, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 6.dp, bottom = 3.dp))
+                // Shorter rows, for more than three alarms: the days go beside the time.
+                if (short) Text(a.days.label, color = Palette.Muted, fontSize = 20.sp, maxLines = 1, modifier = Modifier.padding(start = 10.dp, bottom = 3.dp))
             }
-            Text(a.name, color = ink, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-            Text(a.days.label, color = Palette.Muted, fontSize = 20.sp)
+            Text(a.name, color = ink, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1, lineHeight = if (short) 26.sp else TextUnit.Unspecified)
+            if (!short) Text(a.days.label, color = Palette.Muted, fontSize = 20.sp)
         }
         val shape = RoundedCornerShape(16.dp)
         Text(

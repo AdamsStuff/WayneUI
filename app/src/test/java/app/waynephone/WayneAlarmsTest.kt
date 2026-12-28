@@ -120,10 +120,30 @@ class WayneAlarmsTest {
         assertEquals(listOf("e", "d"), AlarmMath.missedShown(listOf("a", "b", "c", "d", "e")))
     }
 
-    @Test fun threeSlots() {
+    @Test fun alarmsSavedWhenThereWereThreeStillLoad() {
+        val saved = "0|8|0|EVERY_DAY|1|Morning tablets\n1|12|30|WEEKDAYS|0|Midday tablets\n2|20|30|EVERY_DAY|1|Evening tablets"
+        val alarms = AlarmMath.decode(saved)
+        assertEquals(listOf("Morning tablets", "Midday tablets", "Evening tablets"), alarms.map { it.name })
+        assertEquals(listOf(true, false, true), alarms.map { it.on })
+        assertEquals(saved, AlarmMath.encode(alarms))
+        assertEquals(3, AlarmMath.freeSlot(alarms))
+    }
+
+    @Test fun sixAlarmsSaveAndLoadApartFromTheTimer() {
+        val six = (0 until 6).map { alarm(8 + it, 0, slot = it) }
+        assertEquals(six, AlarmMath.decode(AlarmMath.encode(six)))
+        assertEquals(true, app.waynephone.data.AlarmScheduler.TIMER !in 0 until AlarmMath.MAX)
+    }
+
+    @Test fun aCardOnTheClockPageSplitsMoreThanThreeAlarms() {
+        assertEquals(1, AlarmMath.pages(6, card = false))
+        assertEquals(listOf(1, 1, 2, 2), listOf(0, 3, 4, 6).map { AlarmMath.pages(it, card = true) })
+    }
+
+    @Test fun sixSlots() {
         assertEquals(0, AlarmMath.freeSlot(emptyList()))
         assertEquals(1, AlarmMath.freeSlot(listOf(alarm(8, 0, slot = 0), alarm(9, 0, slot = 2))))
-        assertNull(AlarmMath.freeSlot((0 until 3).map { alarm(8, 0, slot = it) }))
+        assertNull(AlarmMath.freeSlot((0 until 6).map { alarm(8, 0, slot = it) }))
     }
 
     @Test fun aLateRingStillRingsForAnHourThenCountsAsMissed() {

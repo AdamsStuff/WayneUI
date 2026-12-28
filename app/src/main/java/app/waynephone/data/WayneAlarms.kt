@@ -56,8 +56,14 @@ data class WayneAlarm(
 }
 
 object AlarmMath {
-    /** Room for three alarms (Adam, 2026-12-07). */
-    const val MAX = 3
+    /** Room for six alarms: what fits on the Clock page. Stays below [AlarmScheduler.TIMER], the timer's slot. */
+    const val MAX = 6
+
+    /** Up to this many get tall rows on the Clock page; more get shorter ones. */
+    const val ROOMY = 3
+
+    /** Pages the Clock page's list needs: one, unless a card (missed alarm, problem) takes the room of all but [ROOMY]. */
+    fun pages(count: Int, card: Boolean): Int = if (card) maxOf(1, (count + ROOMY - 1) / ROOMY) else 1
 
     /** A ring Android couldn't deliver (phone off, restarted) still rings if it's at most this late; after that it's missed. */
     const val LATE_MS = 60 * 60_000L
@@ -146,7 +152,7 @@ object AlarmMath {
     /** The missed ones the Clock page lists at once, newest first: up to three, or two and a line saying how many more. */
     fun missedShown(lines: List<String>): List<String> = lines.reversed().let { if (it.size > 3) it.take(2) else it }
 
-    /** The first slot not in use, or null when all three are. */
+    /** The first slot not in use, or null when all are. */
     fun freeSlot(alarms: List<WayneAlarm>): Int? = (0 until MAX).firstOrNull { s -> alarms.none { it.slot == s } }
 
     fun encode(alarms: List<WayneAlarm>): String =
@@ -269,8 +275,9 @@ object AlarmStore {
 
     /** Alarms that rang out three times without an answer, or came due with the phone off, oldest first ([AlarmMath.missedText] to show). */
     fun missed(c: Context): List<String> = p(c).getString("missed", null)?.lines()?.filter { it.isNotBlank() }.orEmpty()
+    private const val MISSED_KEPT = 2 * AlarmMath.MAX
     fun addMissed(c: Context, name: String, day: LocalDate, time: String) {
-        p(c).edit().putString("missed", (missed(c) + AlarmMath.missedLine(name, day, time)).takeLast(5).joinToString("\n")).commit()
+        p(c).edit().putString("missed", (missed(c) + AlarmMath.missedLine(name, day, time)).takeLast(MISSED_KEPT).joinToString("\n")).commit()
         _changes.value++
     }
     /** Wayne tapped OK on [seen]; any others stay. */

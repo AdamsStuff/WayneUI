@@ -103,6 +103,13 @@ abstract class WayneTest(
         return FileInputStream(pfd.fileDescriptor).use { it.readBytes().decodeToString() }.also { pfd.close() }
     }
 
+    /** Everything an alarm needs is allowed, so the Clock page has no "Alarms may not ring" card. */
+    protected fun allowAlarms() {
+        shell("pm grant ${ctx.packageName} android.permission.POST_NOTIFICATIONS")
+        shell("appops set ${ctx.packageName} USE_FULL_SCREEN_INTENT allow")
+        shell("dumpsys deviceidle whitelist +${ctx.packageName}")
+    }
+
     protected fun normalRinger() {
         runCatching { ctx.getSystemService(AudioManager::class.java).ringerMode = AudioManager.RINGER_MODE_NORMAL }
     }
