@@ -24,7 +24,7 @@ messages and missed calls shown front and center so they don't get lost in the n
   Home Screen Configuration.
 - **Voicemail** shows with new messages and missed calls.
 - **Settings (Home Screen Configuration):** press and hold the date for 7 seconds. A short menu; each row opens its own page. Change what tiles open, add
-  folders, pick which apps count as "new", set the weather. "Switch to Samsung's home
+  folders, pick which apps count as "new", set the weather, put a photo behind home (**Background photo**). "Switch to Samsung's home
   screen" there opens Android's Home app choice if WayneUI ever misbehaves.
 
 Kotlin + Jetpack Compose, minSdk 31. Built from the plumbing of
@@ -84,7 +84,7 @@ which wipes Wayne's setup (save it first: Settings, **Save or load setup**).
 6. Tap the time on home, add his alarms, and tap **Fix this** on every warning there (such as battery saving).
    In Samsung's battery settings, make sure WayneUI isn't in "Sleeping apps" or "Deep sleeping apps".
 7. **Save or load setup → Save to a file**, to Google Drive. After a reset or on a new phone, **Load from a file** brings back
-   the tiles, people to call, alarms and choices; permissions (step 3) are still by hand.
+   the tiles, people to call, alarms, background photo and choices; permissions (step 3) are still by hand.
 
 To go back to Samsung's home screen: **Settings → Apps → Choose default apps → Home app**.
 

@@ -21,6 +21,15 @@ class BackupTest {
         assertEquals(settings to "", Backup.decode(Backup.encode(settings, "")))
     }
 
+    @Test fun photoComesBack() {
+        val photo = byteArrayOf(1, -1, 0, 127)
+        val saved = Backup.encode(settings, alarms, photo)
+        assertEquals(settings to alarms, Backup.decode(saved))
+        assertEquals(photo.toList(), Backup.photoIn(saved)?.toList())
+        // Files saved before there were photos, or without one.
+        assertNull(Backup.photoIn(Backup.encode(settings, alarms)))
+    }
+
     @Test fun oldFilesStillLoad() {
         // Files saved before the "Take them off home after" setting was removed.
         val old = Backup.encode(settings, alarms).replace("\"settings\": {", "\"settings\": {\"maxAgeHours\": 24,")

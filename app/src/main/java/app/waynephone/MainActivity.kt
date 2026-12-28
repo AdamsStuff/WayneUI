@@ -308,9 +308,12 @@ private fun Root(homePresses: Int) {
         done?.let { UnreadStore.opened(context, it) }
     }
 
-    // Hi-fi's home is light gray, so the status and nav bar icons go dark there.
+    LaunchedEffect(Unit) { app.waynephone.data.HomePhoto.load(context) }
+    val photo = app.waynephone.data.HomePhoto.image
+
+    // Hi-fi's home is light gray, so the status and nav bar icons go dark there (a photo is always darkened).
     val view = androidx.compose.ui.platform.LocalView.current
-    val lightBars = Palette.theme == app.waynephone.ui.Theme.HIFI && screen == Screen.Home
+    val lightBars = Palette.theme == app.waynephone.ui.Theme.HIFI && screen == Screen.Home && photo == null
     androidx.compose.runtime.SideEffect {
         val window = (view.context as? android.app.Activity)?.window ?: return@SideEffect
         androidx.core.view.WindowCompat.getInsetsController(window, view).apply {
@@ -349,6 +352,7 @@ private fun Root(homePresses: Int) {
                         onClockTap = { screen = Screen.Clock },
                         onWeatherTap = weatherApp?.let { pkg -> { AppLauncher.launch(context, pkg); Unit } },
                         onDateHold = { screen = Screen.Setup },
+                        photo = photo,
                         alerts = alerts.map { it.text },
                         ringing = ringing?.title,
                         onRinging = { AppLauncher.start(context, Intent(context, RingActivity::class.java)) },

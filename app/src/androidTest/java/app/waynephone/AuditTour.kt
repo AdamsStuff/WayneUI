@@ -19,12 +19,17 @@ import androidx.test.uiautomator.Until
 import app.waynephone.data.AlarmDays
 import app.waynephone.data.AlarmStore
 import app.waynephone.data.Favorite
+import app.waynephone.data.HomePhoto
 import app.waynephone.data.RingService
 import app.waynephone.data.Sky
 import app.waynephone.data.WayneAlarm
 import app.waynephone.data.Watch
 import app.waynephone.data.Weather
 import app.waynephone.data.WeatherRepo
+import app.waynephone.ui.Palette
+import app.waynephone.ui.Theme
+import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.launch
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
@@ -229,6 +234,23 @@ class AuditTour : WayneTest() {
             shot("quick-settings")
             tap("Restart")
             shot("quick-settings-restart")
+        }
+        stop("home-photo") {
+            instrumentation.runOnMainSync { MainScope().launch { HomePhoto.set(ctx, testPhoto()) } }
+            compose.waitUntil(10_000) { HomePhoto.image != null }
+            for (theme in Theme.entries) {
+                instrumentation.runOnMainSync { Palette.theme = theme }
+                shot("home-photo-${theme.name.lowercase()}")
+            }
+            instrumentation.runOnMainSync { Palette.theme = Theme.CLASSIC }
+            arrive(message("Linda", "Are you coming on Sunday? Mom is making her lasagna", 4), missedCall("Mike Jennings", "5550100003", 25))
+            shot("home-photo-new")
+            arrive()
+            holdDate()
+            see("Done")
+            tap("Background photo")
+            shot("setup-photo")
+            tap("Remove photo")
         }
         stop("clock") {
             tapClock()

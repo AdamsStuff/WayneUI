@@ -58,6 +58,7 @@ abstract class WayneTest(
             shell("cmd notification ${if (listener) "allow" else "disallow"}_listener ${ctx.packageName}/${ctx.packageName}.data.UnreadListener")
             ctx.getSharedPreferences("wayne", Context.MODE_PRIVATE).edit().clear().commit()
             ctx.getSharedPreferences("wayne_kept", Context.MODE_PRIVATE).edit().clear().commit()
+            java.io.File(ctx.filesDir, "home_photo.jpg").delete()
             // No alarms or timer left over from another test (they'd ring, or warn on home).
             ctx.createDeviceProtectedStorageContext().getSharedPreferences("alarms", Context.MODE_PRIVATE).edit().clear().commit()
             app.waynephone.data.AlarmScheduler.scheduleAll(ctx)
@@ -186,6 +187,23 @@ abstract class WayneTest(
     protected fun holdDate(ms: Long = SETUP_HOLD_MS + 500) {
         compose.onAllNodes(hasText(todayText))[0].performTouchInput { longClick(durationMillis = ms) }
         compose.waitForIdle()
+    }
+
+    /** A bright made-up picture (sky, sun, hills; wide, like most photos) in the app's cache. */
+    protected fun testPhoto(): android.net.Uri {
+        val b = android.graphics.Bitmap.createBitmap(4000, 3000, android.graphics.Bitmap.Config.ARGB_8888)
+        val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+        android.graphics.Canvas(b).apply {
+            paint.shader = android.graphics.LinearGradient(0f, 0f, 0f, 2000f, 0xFFFFFFFF.toInt(), 0xFF8FCBFF.toInt(), android.graphics.Shader.TileMode.CLAMP)
+            drawPaint(paint)
+            paint.shader = null
+            paint.color = 0xFFFFE680.toInt(); drawCircle(2200f, 700f, 260f, paint)
+            paint.color = 0xFF7DBB5A.toInt(); drawCircle(1500f, 3400f, 1700f, paint)
+            paint.color = 0xFF4E9A46.toInt(); drawCircle(2900f, 3700f, 1700f, paint)
+        }
+        val f = java.io.File(ctx.cacheDir, "test_photo.jpg")
+        f.outputStream().use { b.compress(android.graphics.Bitmap.CompressFormat.JPEG, 90, it) }
+        return android.net.Uri.fromFile(f)
     }
 
     /** Shows [items] on home as if their notifications had arrived. */
