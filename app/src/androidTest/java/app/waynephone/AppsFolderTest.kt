@@ -112,6 +112,43 @@ class AppsFolderTest : WayneTest() {
         assertHome()
     }
 
+    /** Going back from a changed folder asks to save it; with nothing changed it doesn't. */
+    @Test
+    fun goingBackAsksToSave() {
+        fun apps() = Prefs.tiles(ctx).first { it.id == "apps" }
+
+        tap("Apps")
+        tap("Edit")
+        tap("Add apps")
+        tap("Alarms")
+        pressBack()
+        see("Save your changes?")
+        savePicture("ask-to-save")
+        tap("Don't save")
+        see("Edit")
+        assertEquals(listOf(AppLauncher.ALL_APPS), apps().packages)
+
+        tap("Edit")
+        tap("Add a folder")
+        pressBack()
+        see("Edit") // nothing changed: straight back
+
+        tap("Edit")
+        tap("Add a folder")
+        tap("Choose apps")
+        tap("Alarms")
+        pressBack() // the ticks are kept
+        see("New folder")
+        pressBack()
+        see("Save your changes?")
+        pressBack() // go on editing
+        gone("Save your changes?")
+        pressBack()
+        tap("Save")
+        see("All Apps")
+        assertEquals(listOf(AppLauncher.ALARMS), apps().folders.single().packages)
+    }
+
     /** A folder inside the Apps folder: made, opened, renamed and removed, with new messages in it showing outside. */
     @Test
     fun folderInsideTheAppsFolder() {
