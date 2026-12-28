@@ -16,6 +16,8 @@ messages and missed calls shown front and center so they don't get lost in the n
   Yellow rows are problems; tapping fixes them, or opens Android's own switch where apps aren't
   allowed to (Wi-Fi, data, airplane mode). Also Restart (opens the power menu when the Quick Settings helper is on, otherwise shows the button steps) and Settings.
   The ringer goes Ring, Vibrate, Silent, then Ring again; without Do not disturb control allowed, it skips Silent.
+  With a VPN app on the phone, a VPN row shows if it's on: a tap switches Tailscale on or off, or opens any other VPN app
+  (choose it under **VPN** in Home Screen Configuration).
   Do Not Disturb shows as a yellow row when it's on. Wayne opens it from the Settings tile.
 - **Settings tag:** when Do Not Disturb, the ringer or volume, Wi-Fi, data or airplane mode will make
   him miss calls or messages, the Settings tile gets a yellow tag that names it ("Ringer is off"), or

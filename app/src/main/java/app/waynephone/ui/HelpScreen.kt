@@ -30,6 +30,7 @@ import androidx.compose.material.icons.outlined.NotificationsActive
 import androidx.compose.material.icons.outlined.NotificationsOff
 import androidx.compose.material.icons.outlined.SignalCellularAlt
 import androidx.compose.material.icons.outlined.Vibration
+import androidx.compose.material.icons.outlined.VpnKey
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Wifi
 import androidx.compose.material3.Icon
@@ -60,6 +61,7 @@ import app.waynephone.AppLauncher
 import app.waynephone.TileColor
 import app.waynephone.data.PhoneHelp
 import app.waynephone.data.Switchable
+import app.waynephone.data.Vpn
 import app.waynephone.data.tooQuiet
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -129,6 +131,18 @@ fun HelpScreen() {
         }
     }
 
+    val vpnApp = remember { Vpn.app(context) }
+    // What Wayne just asked the VPN for, until it gets there.
+    var vpnWanted by remember { mutableStateOf<Boolean?>(null) }
+    if (vpnWanted == s.vpnOn) vpnWanted = null
+    LaunchedEffect(vpnWanted) {
+        if (vpnWanted == null) return@LaunchedEffect
+        delay(10_000)
+        // It didn't take (signed out, or never allowed): show the app itself, if he's still on this page.
+        vpnWanted = null
+        if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) vpnApp?.let { AppLauncher.launch(context, it) }
+    }
+
     Column(
         Modifier
             .fillMaxSize()
@@ -166,6 +180,9 @@ fun HelpScreen() {
                     Modifier.fillMaxWidth(), square = false,
                 )
             }
+            // The VPN row and a problem row together would push the last tiles off the screen (Wayne
+            // doesn't swipe), so the tiles get shorter then.
+            val shape = if (vpnApp != null && (needs.isNotEmpty() || (s.dndOn && !settling))) 1.22f else 1f
             // Six square tiles, two across. The helper, when it's on, taps the switch for Wi-Fi and
             // for data or airplane mode that needs fixing; otherwise Android's own switch opens.
             TileRow(
@@ -182,6 +199,7 @@ fun HelpScreen() {
                     // Off only matters when there's no Wi-Fi either.
                     ok = s.mobileDataOn || s.internetVia != null, action = null,
                 ) { PhoneHelp.flip(context, Switchable.DATA, ::open); tick++ },
+                shape,
             )
             TileRow(
                 tile(
@@ -213,6 +231,7 @@ fun HelpScreen() {
                     if (s.airplaneOn) "On" else "Off",
                     ok = !s.airplaneOn, action = null,
                 ) { PhoneHelp.flip(context, Switchable.AIRPLANE, ::open); tick++ },
+                shape,
             )
             TileRow(
                 // Opens Android's power menu through the Quick Settings helper; without it, the button steps.
@@ -222,7 +241,32 @@ fun HelpScreen() {
                 tile(Icons.Outlined.Settings, "Settings", "All settings", ok = true, action = null) {
                     open(android.content.Intent(android.provider.Settings.ACTION_SETTINGS))
                 },
+                shape,
             )
+            // Only on a phone with a VPN app. Never yellow: calls and texts work either way.
+            if (vpnApp != null) {
+                HelpTile(
+                    tile(Icons.Outlined.VpnKey, "VPN",
+                        when {
+                            vpnWanted == true -> "Turning on…"
+                            vpnWanted == false -> "Turning off…"
+                            Vpn.canSwitch(vpnApp) -> if (s.vpnOn) "On" else "Off"
+                            else -> "${if (s.vpnOn) "On" else "Off"}. Tap to open ${AppLauncher.label(context, vpnApp)}"
+                        },
+                        ok = true, action = null,
+                    ) {
+                        // A second tap while it's still changing does nothing, rather than undoing the first.
+                        val on = !Vpn.isOn(context)
+                        when {
+                            vpnWanted != null -> {}
+                            Vpn.canSwitch(vpnApp) && Vpn.switch(context, on) -> vpnWanted = on
+                            else -> AppLauncher.launch(context, vpnApp)
+                        }
+                        tick++
+                    },
+                    Modifier.fillMaxWidth(), square = false,
+                )
+            }
             if (restartSteps) {
                 // No restart helper turned on: say how to do it by hand (A54: side key + volume down).
                 Column(
@@ -252,22 +296,22 @@ private fun tile(
 ) = HelpItem(icon, title, state, ok, action, calmAction, onTap)
 
 @Composable
-private fun TileRow(left: HelpItem, right: HelpItem) {
+private fun TileRow(left: HelpItem, right: HelpItem, shape: Float) {
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        HelpTile(left, Modifier.weight(1f))
-        HelpTile(right, Modifier.weight(1f))
+        HelpTile(left, Modifier.weight(1f), shape = shape)
+        HelpTile(right, Modifier.weight(1f), shape = shape)
     }
 }
 
 /**
  * Same dark card for every tile; a problem shows as a yellow icon with a "!" badge and a bold
- * yellow state. Square in the grid; [square] false for the wide Restart row.
+ * yellow state. Square in the grid, or a little shorter ([shape], width to height); [square] false for a wide row.
  */
 @Composable
-private fun HelpTile(item: HelpItem, modifier: Modifier, square: Boolean = true) {
+private fun HelpTile(item: HelpItem, modifier: Modifier, square: Boolean = true, shape: Float = 1f) {
     val ok = item.ok
     val base = modifier
-        .then(if (square) Modifier.aspectRatio(1f) else Modifier.heightIn(min = 84.dp))
+        .then(if (square) Modifier.aspectRatio(shape) else Modifier.heightIn(min = 84.dp))
         .bigTap(RoundedCornerShape(22.dp), Palette.Card, border = Palette.CardBorder) { item.onTap() }
     val icon: @Composable (Dp) -> Unit = { size ->
         Box {

@@ -85,6 +85,7 @@ import app.waynephone.data.HereLocation
 import app.waynephone.data.HomePhoto
 import app.waynephone.data.Place
 import app.waynephone.data.Updater
+import app.waynephone.data.Vpn
 import app.waynephone.data.WeatherRepo
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -130,6 +131,19 @@ fun SetupScreen(
             selected = listOfNotNull(weatherApp),
             onDone = { onWeatherApp(it.firstOrNull()); pickingWeatherApp = false },
             onCancel = { pickingWeatherApp = false },
+        )
+        return
+    }
+
+    var pickingVpnApp by remember { mutableStateOf(false) }
+    if (pickingVpnApp) {
+        val context = LocalContext.current
+        AppPicker(
+            multi = false,
+            ownPages = false,
+            selected = listOfNotNull(Vpn.app(context)),
+            onDone = { Prefs.setVpnApp(context, it.firstOrNull().orEmpty()); pickingVpnApp = false },
+            onCancel = { pickingVpnApp = false },
         )
         return
     }
@@ -264,6 +278,10 @@ fun SetupScreen(
         item {
             val on = Watch.entries.filter { it in watch }
             MenuRow("Settings Warnings", if (on.isEmpty()) "Off" else "${on.size} of ${Watch.entries.size} on") { page = SetupPage.WARNINGS }
+        }
+        item {
+            val vpn = remember(checks) { Vpn.app(context) }
+            MenuRow("VPN", if (vpn == null) "Not on Quick Settings" else AppLauncher.label(context, vpn)) { page = SetupPage.VPN }
         }
         item {
             val town = place?.name
@@ -522,6 +540,20 @@ fun SetupScreen(
             }
         }
             }
+            SetupPage.VPN -> {
+        item { Text("A VPN row at the bottom of Quick Settings shows whether the VPN is on. A tap turns Tailscale on or off. Android doesn't allow that for other VPN apps, so a tap opens the app instead.", color = Palette.Muted, fontSize = 15.sp) }
+        item {
+            var vpn by remember { mutableStateOf(Vpn.app(context)) }
+            Row(
+                Modifier.fillMaxWidth().background(Palette.Card, RoundedCornerShape(14.dp)).padding(horizontal = 14.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(vpn?.let { AppLauncher.label(context, it) } ?: "No VPN row", color = Palette.Text, fontSize = 17.sp, modifier = Modifier.weight(1f))
+                if (vpn != null) TextButton(onClick = { Prefs.setVpnApp(context, ""); vpn = null; checks++ }) { Text("Remove", color = Palette.Muted) }
+                TextButton(onClick = { pickingVpnApp = true }) { Text(if (vpn == null) "Choose app" else "Change", color = Palette.Accent) }
+            }
+        }
+            }
             SetupPage.WEATHER -> {
         item {
             val context = LocalContext.current
@@ -717,6 +749,7 @@ private enum class SetupPage(val title: String) {
     PHONE("Phone page"),
     MESSAGES("Message Notifications"),
     WARNINGS("Settings Warnings"),
+    VPN("VPN"),
     WEATHER("Weather"),
     THEME("Theme"),
     PHOTO("Background photo"),

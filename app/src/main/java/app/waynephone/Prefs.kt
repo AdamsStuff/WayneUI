@@ -134,6 +134,12 @@ object Prefs {
         p(c).edit().apply { if (pkg == null) remove("weatherApp") else putString("weatherApp", pkg) }.apply()
     }
 
+    /** The app for the VPN row on Quick Settings: "" for no row, null until family chooses (see [app.waynephone.data.Vpn]). */
+    fun vpnApp(c: Context): String? = p(c).getString("vpnApp", null)
+    fun setVpnApp(c: Context, pkg: String?) {
+        p(c).edit().apply { if (pkg == null) remove("vpnApp") else putString("vpnApp", pkg) }.apply()
+    }
+
     /**
      * Settings that raise a home-screen alert when they aren't as expected. All on at first, and
      * entries added in an update start on too (family saw only the older ones when choosing).

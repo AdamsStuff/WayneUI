@@ -330,6 +330,7 @@ object ActivityLog {
         check("Airplane mode") { onOff(Settings.Global.getInt(c.contentResolver, Settings.Global.AIRPLANE_MODE_ON, 0) == 1) }
         check("Wi-Fi") { onOff(c.getSystemService(WifiManager::class.java).isWifiEnabled) }
         check("Mobile data") { onOff(Settings.Global.getInt(c.contentResolver, "mobile_data", 1) == 1) }
+        check("VPN") { onOff(Vpn.isOn(c)) }
         check("Notification access") { allowed(UnreadStore.hasAccess(c)) }
         check("Call log") { allowed(Needs.granted(c, Manifest.permission.READ_CALL_LOG)) }
         check("Calling") { allowed(Needs.granted(c, Manifest.permission.CALL_PHONE)) }
