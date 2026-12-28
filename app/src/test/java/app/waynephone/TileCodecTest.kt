@@ -5,6 +5,10 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class TileCodecTest {
+    @Test fun swappingTwoApps() {
+        assertEquals(listOf("c", "b", "a"), listOf("a", "b", "c").swapped("a", "c"))
+        assertEquals(listOf("a", "b"), listOf("a", "b").swapped("a", "gone"))
+    }
 
     private val tiles = listOf(
         Tile("phone", "Phone", TileKind.APP, listOf("com.samsung.android.dialer"), TileIcon.PHONE, TileColor.GREEN),

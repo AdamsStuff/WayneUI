@@ -38,6 +38,10 @@ data class Tile(
     val color: TileColor,
 )
 
+/** The same list with [a] and [b] in each other's place. Unchanged if either isn't in it. */
+fun List<String>.swapped(a: String, b: String): List<String> =
+    if (a !in this || b !in this) this else map { if (it == a) b else if (it == b) a else it }
+
 /** Saves tiles as JSON. Unknown or damaged entries are skipped rather than crashing home. */
 object TileCodec {
 
