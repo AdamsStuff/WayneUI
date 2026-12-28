@@ -147,6 +147,12 @@ object Prefs {
             .apply()
     }
 
+    /** The Ringer tile set the phone to Silent, which makes Android turn Do Not Disturb on too (see PhoneHelp.read). */
+    fun silencedHere(c: Context): Boolean = p(c).getBoolean("silencedHere", false)
+    fun setSilencedHere(c: Context, on: Boolean) {
+        p(c).edit().putBoolean("silencedHere", on).apply()
+    }
+
     /** Whether the first-open permission requests have run. */
     fun askedPermissions(c: Context): Boolean = p(c).getBoolean("askedPermissions", false)
     fun setAskedPermissions(c: Context) {

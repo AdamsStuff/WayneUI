@@ -108,6 +108,27 @@ fun HelpScreen() {
         }
     }
 
+    // Just back from Silent: Do Not Disturb is on its way off, so no row that would shift the tiles.
+    var settling by remember { mutableStateOf(false) }
+    fun ringAgain(wasSilent: Boolean) {
+        if (!PhoneHelp.ringerOn(context)) {
+            open(PhoneHelp.volumePanel())
+            return
+        }
+        if (!wasSilent) return
+        settling = true
+        // Do Not Disturb that came with Silent goes a moment later. If something else keeps it on,
+        // or the volume is low, calls could still be missed, so deal with that too.
+        scope.launch {
+            delay(500)
+            val now = PhoneHelp.read(context)
+            if (now.dndOn && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) turnDndOff()
+            else if (now.tooQuiet) PhoneHelp.ringerOn(context)
+            settling = false
+            tick++
+        }
+    }
+
     Column(
         Modifier
             .fillMaxSize()
@@ -136,7 +157,7 @@ fun HelpScreen() {
                     Modifier.fillMaxWidth(), square = false,
                 )
             }
-            if (s.dndOn) {
+            if (s.dndOn && !settling) {
                 HelpTile(
                     tile(Icons.Outlined.DoNotDisturbOn, "Do Not Disturb", "On: calls are silent. Tap to turn off", ok = false, action = null) {
                         turnDndOff()
@@ -174,14 +195,18 @@ fun HelpScreen() {
                         s.tooQuiet -> "Too quiet"
                         s.ringerMode == AudioManager.RINGER_MODE_NORMAL -> "Ring"
                         s.ringerMode == AudioManager.RINGER_MODE_VIBRATE -> "Vibrate"
-                        else -> "Off"
+                        else -> "Silent"
                     },
                     ok = s.ringerMode == AudioManager.RINGER_MODE_NORMAL && !s.tooQuiet, action = null,
                 ) {
-                    // Vibrate, off or too quiet: one tap always goes to Ring, never to something quieter.
+                    // Ring, Vibrate, Silent, Ring. Silent is skipped where family hasn't allowed it, and
+                    // too quiet always goes to a louder Ring.
                     val now = PhoneHelp.read(context)
-                    if (now.ringerMode == AudioManager.RINGER_MODE_NORMAL && !now.tooQuiet) PhoneHelp.vibrate(context)
-                    else if (!PhoneHelp.ringerOn(context)) open(PhoneHelp.volumePanel())
+                    when {
+                        now.ringerMode == AudioManager.RINGER_MODE_NORMAL && !now.tooQuiet -> PhoneHelp.vibrate(context)
+                        now.ringerMode == AudioManager.RINGER_MODE_VIBRATE && PhoneHelp.silence(context) -> {}
+                        else -> ringAgain(wasSilent = now.ringerMode == AudioManager.RINGER_MODE_SILENT)
+                    }
                     tick++
                 },
                 tile(Icons.Outlined.AirplanemodeActive, "Airplane mode",

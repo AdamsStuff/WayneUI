@@ -12,6 +12,7 @@ import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.wifi.WifiManager
 import android.provider.Settings
+import app.waynephone.Prefs
 
 /** The things that most often make a phone "stop working", in one snapshot. */
 data class PhoneStatus(
@@ -73,6 +74,9 @@ object PhoneHelp {
         val onCell = caps?.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) == true
         val audio = c.getSystemService(AudioManager::class.java)
         val nm = c.getSystemService(NotificationManager::class.java)
+        val dnd = nm?.currentInterruptionFilter ?: NotificationManager.INTERRUPTION_FILTER_UNKNOWN
+        val silent = audio?.ringerMode == AudioManager.RINGER_MODE_SILENT
+        if (!silent && Prefs.silencedHere(c)) Prefs.setSilencedHere(c, false)
         return PhoneStatus(
             wifiOn = wifi?.isWifiEnabled == true,
             wifiConnected = onWifi,
@@ -86,8 +90,11 @@ object PhoneHelp {
                 audio.getStreamVolume(AudioManager.STREAM_RING) > 0,
             ringerMode = audio?.ringerMode ?: AudioManager.RINGER_MODE_NORMAL,
             mobileDataOn = Settings.Global.getInt(c.contentResolver, "mobile_data", 1) == 1,
-            dndOn = nm != null && nm.currentInterruptionFilter != NotificationManager.INTERRUPTION_FILTER_ALL &&
-                nm.currentInterruptionFilter != NotificationManager.INTERRUPTION_FILTER_UNKNOWN,
+            // Silent from the Ringer tile brings Android's own Do Not Disturb with it, and Ring takes it
+            // away again: that's one setting to Wayne, so only the ringer is reported.
+            dndOn = dnd != NotificationManager.INTERRUPTION_FILTER_ALL &&
+                dnd != NotificationManager.INTERRUPTION_FILTER_UNKNOWN &&
+                !(dnd == NotificationManager.INTERRUPTION_FILTER_PRIORITY && silent && Prefs.silencedHere(c)),
             airplaneOn = Settings.Global.getInt(c.contentResolver, Settings.Global.AIRPLANE_MODE_ON, 0) == 1,
             ringVolume = audio?.getStreamVolume(AudioManager.STREAM_RING) ?: 0,
             ringMax = audio?.getStreamMaxVolume(AudioManager.STREAM_RING) ?: 0,
@@ -101,11 +108,16 @@ object PhoneHelp {
     fun airplaneSettings() = Intent(Settings.ACTION_AIRPLANE_MODE_SETTINGS)
     fun volumePanel() = Intent(Settings.Panel.ACTION_VOLUME)
 
-    /** Ringer to normal, and ring and message volume to about 3/4 where below half. False if not allowed. */
+    /**
+     * Ringer to normal, and ring and message volume to about 3/4 where below half. False if not allowed.
+     * Straight after Silent the volumes can still read 0, and raising from that could turn a loud one
+     * down: they're left alone then, for the caller to check once it has settled.
+     */
     fun ringerOn(c: Context): Boolean = runCatching {
         val audio = c.getSystemService(AudioManager::class.java) ?: return false
+        val wasSilent = audio.ringerMode == AudioManager.RINGER_MODE_SILENT
         audio.ringerMode = AudioManager.RINGER_MODE_NORMAL
-        listOf(AudioManager.STREAM_RING, AudioManager.STREAM_NOTIFICATION).forEach { stream ->
+        if (!wasSilent) listOf(AudioManager.STREAM_RING, AudioManager.STREAM_NOTIFICATION).forEach { stream ->
             val max = audio.getStreamMaxVolume(stream)
             if (volumeNeedsRaise(audio.getStreamVolume(stream), max)) {
                 audio.setStreamVolume(stream, raisedVolume(max), AudioManager.FLAG_SHOW_UI)
@@ -133,7 +145,18 @@ object PhoneHelp {
         open(intent)
     }
 
-    /** Whether family has allowed this app to turn Do Not Disturb off (granted in Setup). */
+    /**
+     * Ringer to silent. False if it didn't take: Android only allows it with Do Not Disturb access
+     * ([canControlDnd]). Getting back to Ring is [ringerOn].
+     */
+    fun silence(c: Context): Boolean = runCatching {
+        if (!canControlDnd(c)) return false
+        val audio = c.getSystemService(AudioManager::class.java) ?: return false
+        audio.ringerMode = AudioManager.RINGER_MODE_SILENT
+        (audio.ringerMode == AudioManager.RINGER_MODE_SILENT).also { Prefs.setSilencedHere(c, it) }
+    }.getOrDefault(false)
+
+    /** Whether family has allowed this app to turn Do Not Disturb off and silence the ringer (granted in Setup). */
     fun canControlDnd(c: Context): Boolean =
         c.getSystemService(NotificationManager::class.java)?.isNotificationPolicyAccessGranted == true
 

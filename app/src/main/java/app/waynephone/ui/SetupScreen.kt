@@ -349,7 +349,8 @@ fun SetupScreen(
         item {
             StatusRow(
                 "Do not disturb control",
-                if (hasDnd) "Quick Settings can turn Do Not Disturb off" else "Lets Quick Settings turn Do Not Disturb off",
+                if (hasDnd) "Quick Settings can turn Do Not Disturb off and set the ringer to Silent"
+                else "Lets Quick Settings turn Do Not Disturb off and set the ringer to Silent",
                 hasDnd, "Allow",
             ) { AppLauncher.start(context, PhoneHelp.dndAccessSettings()) }
         }
