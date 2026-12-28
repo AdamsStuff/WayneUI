@@ -816,6 +816,7 @@ private fun StatusRow(title: String, detail: String, ok: Boolean, action: String
 /**
  * Edits one tile: name, icon, color, and the app (or a folder's apps) it opens. [inner] is for a folder
  * inside another one; a folder's editor opens this again for those. [looksOnly] leaves out what it opens.
+ * Going back with changes asks whether to save them; Cancel doesn't.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -843,10 +844,22 @@ internal fun TileEditor(tile: Tile, isNew: Boolean, onSave: (Tile) -> Unit, onDe
             selected = t.packages,
             onDone = { picked -> t = t.copy(packages = picked); picking = false },
             onCancel = { picking = false },
+            // Not saved yet anyway: going back from here asks, once.
+            backKeeps = true,
         )
         return
     }
-    BackHandler { onCancel() }
+    val canSave = looksOnly || t.packages.isNotEmpty()
+    val save = { onSave(t.tidy().copy(label = t.label.trim().ifBlank { if (inner) "Folder" else "Tile" })) }
+    var asking by remember { mutableStateOf(false) }
+    if (asking) {
+        AskToSave(
+            if (canSave) "You changed \"${t.label.trim()}\" but haven't saved it." else "\"${t.label.trim()}\" can't be saved yet: choose an app for it first.",
+            onSave = save.takeIf { canSave }, onDiscard = onCancel, onStay = { asking = false },
+        )
+        return
+    }
+    BackHandler { if (t != tile) asking = true else onCancel() }
 
     Column(
         Modifier
@@ -950,8 +963,8 @@ internal fun TileEditor(tile: Tile, isNew: Boolean, onSave: (Tile) -> Unit, onDe
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             OutlinedButton(onClick = onCancel, modifier = Modifier.weight(1f)) { Text("Cancel", color = Palette.Text) }
             Button(
-                onClick = { onSave(t.tidy().copy(label = t.label.trim().ifBlank { if (inner) "Folder" else "Tile" })) },
-                enabled = looksOnly || t.packages.isNotEmpty(),
+                onClick = save,
+                enabled = canSave,
                 modifier = Modifier.weight(1f),
                 colors = ButtonDefaults.buttonColors(containerColor = Palette.Accent, contentColor = Palette.OnAccent),
             ) { Text("Save", fontWeight = FontWeight.Bold) }
@@ -962,12 +975,37 @@ internal fun TileEditor(tile: Tile, isNew: Boolean, onSave: (Tile) -> Unit, onDe
     }
 }
 
+/** Going back without saving. [onSave] is null when it can't be saved as it is. Back again goes on editing. */
+@Composable
+private fun AskToSave(about: String, onSave: (() -> Unit)?, onDiscard: () -> Unit, onStay: () -> Unit) {
+    // A double tap on Back mustn't press anything here.
+    remember { TapGuard.hold() }
+    BackHandler(onBack = onStay)
+    Column(
+        Modifier.fillMaxSize().background(Palette.Ground).systemBarsPadding().padding(20.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
+    ) {
+        Text(if (onSave != null) "Save your changes?" else "Leave without saving?", color = Palette.Text, fontSize = 30.sp, lineHeight = 36.sp, fontWeight = FontWeight.Bold)
+        Text(about, color = Palette.Soft, fontSize = 20.sp, lineHeight = 26.sp)
+        @Composable
+        fun Choice(text: String, main: Boolean, onTap: () -> Unit) = Box(
+            Modifier.fillMaxWidth().height(72.dp)
+                .bigTap(RoundedCornerShape(20.dp), if (main) Palette.Accent else Palette.Card, border = if (main) null else Palette.CardBorder, onTap = onTap),
+            contentAlignment = Alignment.Center,
+        ) { Text(text, color = if (main) Palette.OnAccent else Palette.Text, fontSize = 24.sp, fontWeight = FontWeight.Bold) }
+        if (onSave != null) Choice("Save", true, onSave)
+        Choice("Keep editing", onSave == null, onStay)
+        Choice("Don't save", false, onDiscard)
+    }
+}
+
 /**
  * Lists installed apps. Single mode returns on the first tap; multi mode keeps a checked list.
  * [ownPages] puts WayneUI's own All Apps and Alarms pages first. [fixed] apps stay ticked: a tap can't untick them.
+ * Going back with a changed list asks whether to save it, or with [backKeeps] just keeps it, like Done.
  */
 @Composable
-internal fun AppPicker(multi: Boolean, selected: List<String>, onDone: (List<String>) -> Unit, onCancel: () -> Unit, ownPages: Boolean = true, fixed: List<String> = emptyList()) {
+internal fun AppPicker(multi: Boolean, selected: List<String>, onDone: (List<String>) -> Unit, onCancel: () -> Unit, ownPages: Boolean = true, fixed: List<String> = emptyList(), backKeeps: Boolean = false) {
     val context = LocalContext.current
     val apps: List<AppInfo> = remember {
         val own = if (ownPages) listOf(AppLauncher.ALL_APPS, AppLauncher.ALARMS) else emptyList()
@@ -975,7 +1013,18 @@ internal fun AppPicker(multi: Boolean, selected: List<String>, onDone: (List<Str
     }
     var query by remember { mutableStateOf("") }
     var picked by remember { mutableStateOf(selected) }
-    BackHandler { onCancel() }
+    var asking by remember { mutableStateOf(false) }
+    if (asking) {
+        AskToSave("You changed the apps but haven't saved them.", onSave = { onDone(picked) }, onDiscard = onCancel, onStay = { asking = false })
+        return
+    }
+    BackHandler {
+        when {
+            !multi || picked.toSet() == selected.toSet() -> onCancel()
+            backKeeps -> onDone(picked)
+            else -> asking = true
+        }
+    }
 
     Column(Modifier.fillMaxSize().background(Palette.Ground).systemBarsPadding().padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {

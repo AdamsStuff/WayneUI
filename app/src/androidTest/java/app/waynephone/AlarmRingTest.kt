@@ -136,11 +136,12 @@ class AlarmRingTest : WayneTest() {
 
     @Test
     fun phoneOffAtAlarmTime() {
+        val due = ZonedDateTime.now().minusHours(3).truncatedTo(java.time.temporal.ChronoUnit.MINUTES)
+        val tablets = tablets.copy(hour = due.hour, minute = due.minute)
         AlarmStore.save(ctx, tablets)
-        val due = ZonedDateTime.now().minusHours(3)
         alarmPrefs().edit().putLong("next0", due.toInstant().toEpochMilli()).commit()
         AlarmScheduler.scheduleAll(ctx)
-        assertEquals(listOf(AlarmMath.missedLine("Morning tablets", AlarmMath.dayOf(tablets, due), "8 AM")), AlarmStore.missed(ctx))
+        assertEquals(listOf(AlarmMath.missedLine("Morning tablets", due.toLocalDate(), RingService.timeOf(tablets))), AlarmStore.missed(ctx))
         AlarmScheduler.scheduleAll(ctx)
         assertEquals("only said once", 1, AlarmStore.missed(ctx).size)
         // Off for a few minutes only: it rings late.
@@ -149,6 +150,44 @@ class AlarmRingTest : WayneTest() {
         waitFor("rings late") { RingService.ringing.value?.slot == 0 }
         onMain { RingService.stop(ctx) }
         waitFor("stopped") { RingService.ringing.value == null }
+    }
+
+    /** Every 2 hours, and the phone was off for the last two rings and a bit: two missed, and the latest rings late. */
+    @Test
+    fun aRepeatingAlarmWithThePhoneOff() {
+        val first = ZonedDateTime.now().minusHours(4).minusMinutes(5).truncatedTo(java.time.temporal.ChronoUnit.MINUTES)
+        AlarmStore.save(ctx, tablets.copy(hour = first.hour, minute = first.minute, every = 2, rings = 12))
+        alarmPrefs().edit().putLong("next0", first.toInstant().toEpochMilli()).putString("zone0", first.zone.id).commit()
+        AlarmScheduler.scheduleAll(ctx)
+        assertEquals(
+            listOf(first, first.plusHours(2)).map { AlarmMath.missedLine("Morning tablets", it.toLocalDate(), TimeText.time(it.toLocalTime())) },
+            AlarmStore.missed(ctx),
+        )
+        waitFor("the latest rings late") { RingService.ringing.value?.slot == 0 }
+        onMain { RingService.stop(ctx) }
+        waitFor("stopped") { RingService.ringing.value == null }
+        // Then the next one, in under 2 hours.
+        val am = ctx.getSystemService(android.app.AlarmManager::class.java)
+        assertEquals(first.plusHours(6).toInstant().toEpochMilli(), am.nextAlarmClock?.triggerTime)
+        assertEquals(2, AlarmStore.missed(ctx).size)
+    }
+
+    /** Off from home cancels a snooze too, but not an alarm that's ringing: that one waits for Stop. */
+    @Test
+    fun allOffFromHome() {
+        val am = ctx.getSystemService(android.app.AlarmManager::class.java)
+        AlarmStore.save(ctx, tablets)
+        AlarmStore.setSnooze(ctx, 0, System.currentTimeMillis() + 10 * 60_000L)
+        onMain { AlarmStore.allOff(ctx) }
+        assertNull(am.nextAlarmClock)
+        assertEquals(0L, AlarmStore.snoozeUntil(ctx, 0))
+        ringSoon()
+        waitFor("rings") { RingService.ringing.value?.slot == 0 }
+        onMain { AlarmStore.allOff(ctx) }
+        assertEquals("still ringing", 0, RingService.ringing.value?.slot)
+        onMain { RingService.stop(ctx) }
+        waitFor("stopped") { RingService.ringing.value == null }
+        assertNull(am.nextAlarmClock)
     }
 
     @Test

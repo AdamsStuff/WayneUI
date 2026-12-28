@@ -30,7 +30,7 @@ class NavigationTest : WayneTest() {
     @Test
     fun homeShowsTheBasics() {
         assertHome()
-        see("No new messages or calls")
+        see("No alarms set")
         see(hasText("Phone") and hasClickAction(), what = "the Phone tile")
     }
 
@@ -299,6 +299,52 @@ class NavigationTest : WayneTest() {
         see("Delete Feed the cat?")
         tap("Delete")
         see("No alarms set")
+    }
+
+    /** One alarm every 4 hours, then all alarms off and on from the bar on home, which asks each time. */
+    @Test
+    fun repeatingAlarmAndTheBarOnHome() {
+        allowAlarms()
+        // No alarms yet: the bar leads to where one is added.
+        tap("No alarms set")
+        tap("Add alarm")
+        tap("Once a day")
+        see("How often")
+        tap("Every few hours")
+        see("Rings at 8 AM, 12 PM, 4 PM and 8 PM")
+        tap("+") // 5 hours apart
+        see("Rings at 8 AM, 1 PM and 6 PM")
+        tap("−")
+        see("Rings at 8 AM, 12 PM, 4 PM and 8 PM")
+        tap("Done")
+        see("Every 4 hours")
+        compose.onNode(hasText("Delete alarm")).assertDoesNotExist()
+        compose.onNode(hasText("Save alarm")).assertIsDisplayed()
+        tap("Save alarm")
+        see("Alarm saved")
+        see("8 AM to 8 PM", timeoutMs = 8_000)
+        val store = app.waynephone.data.AlarmStore
+        assertTrue(store.alarms(ctx).single().let { it.every == 4 && it.rings == 4 && it.on })
+        // One that was off already stays off when they come back on.
+        instrumentation.runOnMainSync {
+            store.save(ctx, app.waynephone.data.WayneAlarm(1, 7, 0, "Wake up", app.waynephone.data.AlarmDays.EVERY_DAY, false))
+        }
+        pressBack()
+        tap("Alarms on")
+        see("Turn alarms off?")
+        tap("Keep them on")
+        tap("Alarms on")
+        tap("Turn off")
+        see("Alarms off")
+        assertTrue(store.alarms(ctx).none { it.on })
+        val am = ctx.getSystemService(android.app.AlarmManager::class.java)
+        assertTrue("nothing left with Android", am.nextAlarmClock == null)
+        tap("Alarms off")
+        see("Turn alarms on?")
+        tap("Turn on")
+        see("Alarms on")
+        assertTrue(store.alarms(ctx).filter { it.on }.map { it.slot } == listOf(0))
+        assertTrue("back with Android", am.nextAlarmClock != null)
     }
 
     /** Six alarms fit on the page, and all stay in reach while a missed alarm takes some of the room. */

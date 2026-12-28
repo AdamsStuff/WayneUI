@@ -2,6 +2,7 @@ package app.waynephone
 
 import java.time.Instant
 import java.time.LocalDate
+import java.time.LocalTime
 import java.time.ZoneId
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
@@ -28,6 +29,19 @@ object TimeText {
     fun time(t: Long, zone: ZoneId): String {
         val z = Instant.ofEpochMilli(t).atZone(zone)
         return (if (z.minute == 0) hour else hourMin).format(z)
+    }
+
+    /** "8 AM", "8:30 AM". */
+    fun time(t: LocalTime): String = (if (t.minute == 0) hour else hourMin).format(t)
+
+    /** When an alarm rings next: "8 PM" today, "tomorrow 8 AM", "Wednesday 8 AM". */
+    fun ring(at: Long, now: Long, zone: ZoneId): String {
+        val name = day(Instant.ofEpochMilli(at).atZone(zone).toLocalDate(), Instant.ofEpochMilli(now).atZone(zone).toLocalDate())
+        return when (name) {
+            "Today" -> ""
+            "Tomorrow" -> "tomorrow "
+            else -> "$name "
+        } + time(at, zone)
     }
 
     /** How long ago a message came in. */

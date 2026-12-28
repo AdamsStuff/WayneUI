@@ -14,11 +14,11 @@ import androidx.compose.ui.unit.Density
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import app.waynephone.data.AlarmDays
-import app.waynephone.data.AlarmMath
 import app.waynephone.data.Event
 import app.waynephone.data.NextRing
 import app.waynephone.data.Unread
 import app.waynephone.data.WayneAlarm
+import app.waynephone.ui.AlarmBar
 import app.waynephone.ui.AllNewScreen
 import app.waynephone.ui.HomeScreen
 import org.junit.Rule
@@ -79,8 +79,10 @@ class LayoutShots {
         Event(3, "Lunch with Bob", now + 50 * 3_600_000L, now + 51 * 3_600_000L, false),
     )
 
-    private fun home(events: List<Event>?, alerts: List<String> = emptyList(), people: List<Unread> = unread, tag: String? = null, soon: NextRing? = null) = @androidx.compose.runtime.Composable {
-        HomeScreen(now, null, tiles, people, events, {}, {}, {}, {}, {}, null, {}, alerts, settingsTag = tag, alarmSoon = soon)
+    private val tablets = NextRing(WayneAlarm(0, 20, 0, "Evening tablets", AlarmDays.EVERY_DAY, true), now + 2 * 3_600_000L)
+
+    private fun home(events: List<Event>?, alerts: List<String> = emptyList(), people: List<Unread> = unread, tag: String? = null, bar: AlarmBar = AlarmBar.On(tablets)) = @androidx.compose.runtime.Composable {
+        HomeScreen(now, null, tiles, people, events, {}, {}, {}, {}, {}, null, {}, alerts, settingsTag = tag, alarms = bar)
     }
 
     @Test fun homeWithEvent() = shoot("home-event", home(events))
@@ -90,20 +92,13 @@ class LayoutShots {
     @Test fun homeEventAlert() = shoot("home-event-alert", home(events, listOf("Alarms may not ring"), tag = "Messages silent"))
     @Test fun homeTag() = shoot("home-tag", home(events, tag = "Ringer is off"))
     @Test fun homeTwoAlerts() = shoot("home-two-alerts", home(events, listOf("Missed: Morning tablets, Fri 8 AM", "Alarms may not ring"), emptyList(), tag = "2 to check"))
-    // The bar for an alarm within 4 hours: a quiet home, a busy one, and giving way to a warning.
-    private val tablets = NextRing(WayneAlarm(0, 20, 0, "Evening tablets", AlarmDays.EVERY_DAY, true), now + 2 * 3_600_000L)
-    private val withAlarm = (events + Event(AlarmMath.eventId(0), "Alarm: Evening tablets", tablets.at, tablets.at, false)).sortedBy { it.begin }
-    @Test fun homeAlarmSoon() {
-        shoot("home-alarm-soon", home(withAlarm, people = emptyList(), soon = tablets))
-        compose.onNodeWithText("Alarm at", substring = true).assertIsDisplayed()
-        compose.onNodeWithText("Evening tablets").assertIsDisplayed()
-        compose.onNodeWithText("Alarm: Evening tablets").assertDoesNotExist()
+    @Test fun homeQuiet() {
+        shoot("home-alarms-on", home(events, people = emptyList()))
+        compose.onNodeWithText("Alarms on").assertIsDisplayed()
+        compose.onNodeWithText("Evening tablets", substring = true).assertIsDisplayed()
     }
-    @Test fun homeAlarmSoonBusy() = shoot("home-alarm-soon-busy", home(withAlarm, soon = tablets))
-    @Test fun homeAlarmSoonAlert() {
-        shoot("home-alarm-soon-alert", home(withAlarm, listOf("Alarms may not ring"), emptyList(), soon = tablets))
-        compose.onNodeWithText("Alarm at", substring = true).assertDoesNotExist()
-        compose.onNodeWithText("Alarm: Evening tablets", substring = true).assertIsDisplayed()
-    }
+    @Test fun homeAlarmsOff() = shoot("home-alarms-off", home(events, people = emptyList(), bar = AlarmBar.Off))
+    @Test fun homeAlarmsOffBusy() = shoot("home-alarms-off-busy", home(events, bar = AlarmBar.Off))
+    @Test fun homeNoAlarms() = shoot("home-no-alarms", home(events, people = emptyList(), bar = AlarmBar.None))
     @Test fun allNew() = shoot("all-new") { AllNewScreen(now, unread) {} }
 }

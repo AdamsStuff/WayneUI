@@ -24,7 +24,6 @@ class NewMessagesTest : WayneTest() {
         see("1 NEW")
         see("Linda")
         see("Dinner at 6?")
-        gone("No new messages or calls")
         // The Messaging folder holds WhatsApp, so its tile shows the count.
         see(hasText("Messaging") and hasText("1") and hasClickAction(), what = "a 1 badge on Messaging")
     }
@@ -130,14 +129,14 @@ class NewMessagesTest : WayneTest() {
         // New items stay on home however old they are, until Wayne deals with them (no age limit since #17).
         arrive(message("Linda", "Last week's news", minutesAgo = 26 * 60))
         see("Linda")
-        assertTrue(!exists("No new messages or calls"))
     }
 
     @Test
     fun messagesFromUnchosenAppsAreHidden() {
         arrive(message("Shop", "50% off!", pkg = "com.example.shop"))
-        see("No new messages or calls")
+        assertHome()
         assertTrue(!exists("Shop"))
+        assertTrue(!exists("1 NEW"))
     }
 
     @Test
@@ -154,7 +153,7 @@ class NewMessagesTest : WayneTest() {
         arrive(message("Linda", "Dinner at 6?"))
         see("Linda")
         arrive()
-        see("No new messages or calls")
+        gone("1 NEW")
         gone("Linda")
     }
 }

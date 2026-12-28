@@ -19,7 +19,7 @@ enum class TileKind {
 }
 
 /** The picture on a tile. Drawn by ui/Icons.kt. */
-enum class TileIcon { PHONE, CHAT, CAMERA, PHOTO, VIDEO, MUSIC, WEB, MAIL, STAR, APPS, SETTINGS, FOLDER }
+enum class TileIcon { PHONE, CHAT, CAMERA, PHOTO, VIDEO, MUSIC, WEB, MAIL, STAR, APPS, SETTINGS, FOLDER, LODGING, AIRPLANE, MONUMENT }
 
 /** A tile's color family. The actual colors are in ui/Palette.kt. */
 enum class TileColor { GREEN, BLUE, PURPLE, ORANGE, TEAL, PINK }
