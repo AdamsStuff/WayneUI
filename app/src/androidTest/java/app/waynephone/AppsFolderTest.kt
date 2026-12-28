@@ -6,7 +6,7 @@ import org.junit.Assume.assumeTrue
 import org.junit.Test
 import java.io.File
 
-/** A new phone's own tiles, and the Apps folder's "Add apps" button. */
+/** A new phone's own tiles, and the Apps folder's Edit button: add, move and remove apps. */
 class AppsFolderTest : WayneTest() {
     override fun configure(c: Context) = Prefs.saveTiles(c, Defaults.tiles(c))
 
@@ -15,22 +15,24 @@ class AppsFolderTest : WayneTest() {
         assertHome()
         tap("Messaging")
         see("Text messages")
-        gone("+  Add apps")
+        gone("Edit")
         pressBack()
         assertHome()
 
         tap("Apps")
         see("All Apps")
         // Back out of the list: still in the folder.
-        tap("+  Add apps")
+        tap("Edit")
+        tap("Add apps")
         see("Choose apps")
         pressBack()
-        see("+  Add apps")
+        see("Edit")
 
-        tap("+  Add apps")
+        tap("Edit")
+        tap("Add apps")
         tap("Settings")
         tap("Done")
-        see("+  Add apps")
+        see("Edit")
         see("Settings")
         assertEquals(
             listOf(AppLauncher.ALL_APPS, "com.android.settings"),
@@ -38,10 +40,11 @@ class AppsFolderTest : WayneTest() {
         )
 
         // Unticking All Apps doesn't take it away: it holds every other app, and Alarms.
-        tap("+  Add apps")
+        tap("Edit")
+        tap("Add apps")
         tap("All Apps")
         tap("Done")
-        see("+  Add apps")
+        see("Edit")
         see("All Apps")
         assertEquals(
             listOf(AppLauncher.ALL_APPS, "com.android.settings"),
@@ -54,16 +57,54 @@ class AppsFolderTest : WayneTest() {
     @Test
     fun alarmsInTheAppsFolder() {
         tap("Apps")
-        tap("+  Add apps")
+        tap("Edit")
+        tap("Add apps")
         tap("Alarms")
         tap("Done")
-        see("+  Add apps")
+        see("Edit")
         assertEquals(
             listOf(AppLauncher.ALL_APPS, AppLauncher.ALARMS),
             Prefs.tiles(ctx).first { it.id == "apps" }.packages,
         )
         tap("Alarms")
         see("No alarms set")
+        pressBack()
+        assertHome()
+    }
+
+    @Test
+    fun moveAndRemoveApps() {
+        instrumentation.runOnMainSync {
+            Prefs.saveTiles(ctx, Prefs.tiles(ctx).map { if (it.id == "apps") it.copy(packages = listOf(AppLauncher.ALL_APPS, AppLauncher.ALARMS, "com.android.settings")) else it })
+        }
+        compose.activityRule.scenario.recreate()
+        fun apps() = Prefs.tiles(ctx).first { it.id == "apps" }.packages
+
+        tap("Apps")
+        tap("Edit")
+        tap("Move apps")
+        tap("Settings")
+        see("Moving")
+        savePicture("move-apps")
+        tap("All Apps")
+        gone("Moving")
+        assertEquals(listOf("com.android.settings", AppLauncher.ALARMS, AppLauncher.ALL_APPS), apps())
+        tap("Done")
+
+        tap("Edit")
+        tap("Remove apps")
+        see("Always here")
+        savePicture("remove-apps")
+        tap("Settings")
+        see("Remove Settings?")
+        tap("Keep it")
+        tap("Settings")
+        tap("Remove")
+        gone("Settings")
+        assertEquals(listOf(AppLauncher.ALARMS, AppLauncher.ALL_APPS), apps())
+        // Back steps out to the folder, then home.
+        pressBack()
+        see("Edit")
         pressBack()
         assertHome()
     }
@@ -85,13 +126,13 @@ class AppsFolderTest : WayneTest() {
         tap("Apps")
         see(first)
         gone(last)
-        see("+  Add apps")
+        see("Edit")
         see("1 new") // on the More button
         savePicture("folder-page-1")
         while (!exists(last)) tap("More  ›")
         gone(first)
         see("1 new") // on the app itself
-        see("+  Add apps")
+        see("Edit")
         savePicture("folder-last-page")
         while (!exists(first)) tap("‹  Back")
         pressBack()

@@ -20,14 +20,13 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.MutableIntState
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
-import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -42,12 +41,11 @@ import app.waynephone.data.groupUnread
 import java.time.ZoneId
 
 /**
- * A folder tile opened: its apps as big rows, each saying whether anything is new. With [onAddApps],
- * a quiet "Add apps" button sits under them.
+ * A folder tile opened: its apps as big rows, each saying whether anything is new. With [onEdit],
+ * a small "Edit" button sits in the top corner (add, move and remove apps: EditFolder.kt).
  */
 @Composable
-fun FolderScreen(tile: Tile, unread: List<Unread>, onApp: (String) -> Unit, onAddApps: (() -> Unit)? = null) {
-    val context = LocalContext.current
+fun FolderScreen(tile: Tile, unread: List<Unread>, onApp: (String) -> Unit, onEdit: (() -> Unit)? = null) {
     val colors = Palette.tile(tile.color)
     Column(
         Modifier
@@ -55,11 +53,13 @@ fun FolderScreen(tile: Tile, unread: List<Unread>, onApp: (String) -> Unit, onAd
             .background(Palette.Ground)
             .systemBarsPadding()
             .padding(horizontal = 20.dp, vertical = 18.dp),
-        verticalArrangement = Arrangement.spacedBy(18.dp, Alignment.CenterVertically),
+        // With an Edit button the title stays at the top, so the button is always in the same corner.
+        verticalArrangement = Arrangement.spacedBy(18.dp, if (onEdit != null) Alignment.Top else Alignment.CenterVertically),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp), modifier = Modifier.padding(horizontal = 6.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp), modifier = Modifier.padding(start = 6.dp)) {
             Icon(tile.icon.vector(), contentDescription = null, tint = colors.mark, modifier = Modifier.size(40.dp))
-            Text(tile.label, color = Palette.Text, fontSize = 40.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(tile.label, color = Palette.Text, fontSize = 40.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            if (onEdit != null) EditButton(onEdit)
         }
         // One column of big rows while they fit; otherwise two across, with pages like All Apps. Nothing scrolls.
         BoxWithConstraints(Modifier.weight(1f, fill = false)) {
@@ -70,17 +70,6 @@ fun FolderScreen(tile: Tile, unread: List<Unread>, onApp: (String) -> Unit, onAd
                     tile.packages.forEach { pkg -> AppRow(pkg, unread.filter { it.pkg == pkg }, onApp) }
                 }
             } else PagedApps(tile.packages, unread, onApp)
-        }
-        // For family, mostly: easy to find when looked for, but plain, so it doesn't compete with the apps.
-        if (onAddApps != null) Box(
-            Modifier
-                .align(Alignment.CenterHorizontally)
-                .height(72.dp)
-                .bigTap(RoundedCornerShape(20.dp), Color.Transparent, onTap = onAddApps)
-                .padding(horizontal = 24.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text("+  Add apps", color = Palette.Muted, fontSize = 20.sp)
         }
     }
 }
@@ -195,8 +184,15 @@ fun AllAppsScreen(onApp: (String) -> Unit) {
  * buttons. Those buttons say when something new is waiting on a page that isn't showing.
  */
 @Composable
-private fun PagedApps(apps: List<String>, unread: List<Unread>, onApp: (String) -> Unit, modifier: Modifier = Modifier) {
-    var page by remember { mutableIntStateOf(0) }
+internal fun PagedApps(
+    apps: List<String>,
+    unread: List<Unread>,
+    onApp: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    pageState: MutableIntState = remember { mutableIntStateOf(0) },
+    cell: @Composable (String, Modifier) -> Unit = { pkg, m -> AppCell(pkg, unread.filter { it.pkg == pkg }, onApp, m) },
+) {
+    var page by pageState
     BoxWithConstraints(modifier.fillMaxWidth()) {
         fun rowsIn(h: Dp) = ((h + 12.dp) / 132.dp).toInt().coerceAtLeast(1)
         // Leave room for the Back / More buttons only when one page isn't enough.
@@ -206,11 +202,11 @@ private fun PagedApps(apps: List<String>, unread: List<Unread>, onApp: (String) 
         val perPage = (rows * 2).coerceAtLeast(1)
         val pages = ((apps.size + perPage - 1) / perPage).coerceAtLeast(1)
         val current = page.coerceIn(0, pages - 1)
-        val cell = ((gridHeight - 12.dp * (rows - 1)) / rows.coerceAtLeast(1)).coerceAtMost(190.dp)
+        val cellHeight = ((gridHeight - 12.dp * (rows - 1)) / rows.coerceAtLeast(1)).coerceAtMost(190.dp)
         Column(if (onePage) Modifier else Modifier.height(maxHeight), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             apps.drop(current * perPage).take(perPage).chunked(2).forEach { pair ->
-                Row(Modifier.fillMaxWidth().height(cell), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    pair.forEach { pkg -> AppCell(pkg, unread.filter { it.pkg == pkg }, onApp, Modifier.weight(1f).fillMaxHeight()) }
+                Row(Modifier.fillMaxWidth().height(cellHeight), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    pair.forEach { pkg -> cell(pkg, Modifier.weight(1f).fillMaxHeight()) }
                     if (pair.size == 1) Spacer(Modifier.weight(1f))
                 }
             }

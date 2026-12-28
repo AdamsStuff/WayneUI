@@ -88,8 +88,12 @@ class MainActivity : ComponentActivity() {
 private sealed interface Screen {
     data object Home : Screen
     data class Folder(val tileId: String) : Screen
-    /** Choosing what's in a folder, from its "Add apps" button. */
+    /** A folder's small Edit button: add, move or remove its apps. */
+    data class EditFolder(val tileId: String) : Screen
     data class AddApps(val tileId: String) : Screen
+    data class MoveApps(val tileId: String) : Screen
+    data class RemoveApps(val tileId: String) : Screen
+    data class ConfirmRemove(val tileId: String, val pkg: String) : Screen
     data object AllNew : Screen
     data object Phone : Screen
     /** [missed] is set for a missed call's Call button; Cancel returns to [back]. */
@@ -296,6 +300,13 @@ private fun Root(homePresses: Int) {
         }
     }
 
+    fun changeApps(tileId: String, change: (List<String>) -> List<String>) {
+        tiles = tiles.map { if (it.id == tileId) it.copy(packages = change(it.packages)) else it }
+        Prefs.saveTiles(context, tiles)
+    }
+    // Which page of Remove apps he's on, kept while it asks about one.
+    val removePage = remember { mutableIntStateOf(0) }
+
     // A home screen has nowhere to go back to: Back only steps back to home.
     BackHandler(enabled = screen != Screen.Home && screen != Screen.Setup) { screen = Screen.Home }
     BackHandler(enabled = screen == Screen.Home) { }
@@ -388,7 +399,46 @@ private fun Root(homePresses: Int) {
                 is Screen.Folder -> CompositionLocalProvider(LocalDensity provides wayneDensity) {
                     val tile = tiles.firstOrNull { it.id == s.tileId }
                     if (tile == null) LaunchedEffect(Unit) { screen = Screen.Home }
-                    else FolderScreen(tile, unread, onApp = openApp, onAddApps = if (tile.id == "apps" || (tile.icon == TileIcon.APPS && AppLauncher.ALL_APPS in tile.packages)) ({ screen = Screen.AddApps(tile.id) }) else null)
+                    else FolderScreen(tile, unread, onApp = openApp, onEdit = if (tile.id == "apps" || (tile.icon == TileIcon.APPS && AppLauncher.ALL_APPS in tile.packages)) ({ screen = Screen.EditFolder(tile.id) }) else null)
+                }
+                is Screen.EditFolder -> CompositionLocalProvider(LocalDensity provides wayneDensity) {
+                    val done = { screen = Screen.Folder(s.tileId) }
+                    BackHandler(onBack = done)
+                    app.waynephone.ui.EditFolderScreen(
+                        label = tiles.firstOrNull { it.id == s.tileId }?.label.orEmpty(),
+                        onAdd = { screen = Screen.AddApps(s.tileId) },
+                        onMove = { screen = Screen.MoveApps(s.tileId) },
+                        onRemove = { removePage.intValue = 0; screen = Screen.RemoveApps(s.tileId) },
+                        onDone = done,
+                    )
+                }
+                is Screen.MoveApps -> CompositionLocalProvider(LocalDensity provides wayneDensity) {
+                    val done = { screen = Screen.Folder(s.tileId) }
+                    BackHandler(onBack = done)
+                    app.waynephone.ui.MoveAppsScreen(
+                        apps = tiles.firstOrNull { it.id == s.tileId }?.packages.orEmpty(),
+                        onSwap = { a, b -> changeApps(s.tileId) { it.swapped(a, b) } },
+                        onDone = done,
+                    )
+                }
+                is Screen.RemoveApps -> CompositionLocalProvider(LocalDensity provides wayneDensity) {
+                    val done = { screen = Screen.Folder(s.tileId) }
+                    BackHandler(onBack = done)
+                    app.waynephone.ui.RemoveAppsScreen(
+                        apps = tiles.firstOrNull { it.id == s.tileId }?.packages.orEmpty(),
+                        page = removePage,
+                        onPick = { screen = Screen.ConfirmRemove(s.tileId, it) },
+                        onDone = done,
+                    )
+                }
+                is Screen.ConfirmRemove -> CompositionLocalProvider(LocalDensity provides wayneDensity) {
+                    val back = { screen = Screen.RemoveApps(s.tileId) }
+                    BackHandler(onBack = back)
+                    app.waynephone.ui.ConfirmRemoveScreen(
+                        pkg = s.pkg,
+                        onRemove = { changeApps(s.tileId) { it - s.pkg }; back() },
+                        onKeep = back,
+                    )
                 }
                 is Screen.AddApps -> CompositionLocalProvider(LocalDensity provides setupDensity) {
                     val back = { screen = Screen.Folder(s.tileId) }
@@ -397,11 +447,8 @@ private fun Root(homePresses: Int) {
                         selected = tiles.firstOrNull { it.id == s.tileId }?.packages.orEmpty(),
                         onDone = { picked ->
                             // Wayne can get here, so All Apps can't be taken out (it holds Alarms too); family can, in Setup.
-                            tiles = tiles.map {
-                                if (it.id != s.tileId) it
-                                else it.copy(packages = (it.packages.filter { p -> p == AppLauncher.ALL_APPS } + picked).distinct())
-                            }
-                            Prefs.saveTiles(context, tiles)
+                            // Everything else keeps the place it has (it may have been moved); new apps go last.
+                            changeApps(s.tileId) { had -> (had.filter { p -> p == AppLauncher.ALL_APPS || p in picked } + picked).distinct() }
                             back()
                         },
                         onCancel = back,
