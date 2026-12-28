@@ -936,10 +936,10 @@ private fun TileEditor(tile: Tile, isNew: Boolean, onSave: (Tile) -> Unit, onDel
 
 /**
  * Lists installed apps. Single mode returns on the first tap; multi mode keeps a checked list.
- * [ownPages] puts WayneUI's own All Apps and Alarms pages first.
+ * [ownPages] puts WayneUI's own All Apps and Alarms pages first. [fixed] apps stay ticked: a tap can't untick them.
  */
 @Composable
-internal fun AppPicker(multi: Boolean, selected: List<String>, onDone: (List<String>) -> Unit, onCancel: () -> Unit, ownPages: Boolean = true) {
+internal fun AppPicker(multi: Boolean, selected: List<String>, onDone: (List<String>) -> Unit, onCancel: () -> Unit, ownPages: Boolean = true, fixed: List<String> = emptyList()) {
     val context = LocalContext.current
     val apps: List<AppInfo> = remember {
         val own = if (ownPages) listOf(AppLauncher.ALL_APPS, AppLauncher.ALARMS) else emptyList()
@@ -968,14 +968,14 @@ internal fun AppPicker(multi: Boolean, selected: List<String>, onDone: (List<Str
                 Row(
                     Modifier
                         .fillMaxWidth()
-                        .clickable {
+                        .clickable(enabled = app.pkg !in fixed) {
                             if (multi) picked = if (on) picked - app.pkg else picked + app.pkg
                             else onDone(listOf(app.pkg))
                         }
                         .padding(vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    if (multi) Checkbox(checked = on, onCheckedChange = { picked = if (on) picked - app.pkg else picked + app.pkg })
+                    if (multi) Checkbox(checked = on, enabled = app.pkg !in fixed, onCheckedChange = { picked = if (on) picked - app.pkg else picked + app.pkg })
                     AppIcon(app.pkg, 36.dp)
                     Text(app.label, color = Palette.Text, fontSize = 18.sp, modifier = Modifier.padding(start = 12.dp))
                 }

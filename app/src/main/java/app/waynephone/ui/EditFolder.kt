@@ -118,7 +118,7 @@ fun MoveAppsScreen(apps: List<String>, onSwap: (String, String) -> Unit, onDone:
     val hint = when {
         apps.size < 2 -> "Add another app first, then you can move them."
         moving == null -> "Tap the app you want to move."
-        else -> "Now tap the app to swap ${AppLauncher.label(context, moving)} with."
+        else -> "Now tap the app to swap places with ${AppLauncher.label(context, moving)}."
     }
     EditPage("Move apps", hint, onDone) {
         PagedApps(apps, emptyList(), {}, Modifier.weight(1f)) { pkg, modifier ->
@@ -213,7 +213,7 @@ fun ConfirmRemoveScreen(pkg: String, onRemove: () -> Unit, onKeep: () -> Unit) {
         verticalArrangement = Arrangement.spacedBy(20.dp, Alignment.CenterVertically),
     ) {
         AppIcon(pkg, 112.dp)
-        Text("Remove $label?", color = Palette.Text, fontSize = 38.sp, lineHeight = 44.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+        Text("Remove $label?", color = Palette.Text, fontSize = 38.sp, lineHeight = 44.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, maxLines = 3, overflow = TextOverflow.Ellipsis)
         Text("It only leaves this folder. $label stays on the phone.", color = Palette.Soft, fontSize = 24.sp, lineHeight = 32.sp, textAlign = TextAlign.Center)
         Box(
             Modifier.fillMaxWidth().height(92.dp).bigTap(RoundedCornerShape(22.dp), Palette.Danger, onTap = onRemove),
