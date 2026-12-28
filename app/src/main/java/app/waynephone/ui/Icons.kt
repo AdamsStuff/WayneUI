@@ -1,6 +1,7 @@
 package app.waynephone.ui
 
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.Apps
 import androidx.compose.material.icons.outlined.Call
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
@@ -35,6 +36,7 @@ fun TileIcon.vector(): ImageVector = when (this) {
     TileIcon.STAR -> Icons.Outlined.StarOutline
     TileIcon.APPS -> Icons.Outlined.Apps
     TileIcon.SETTINGS -> Icons.Outlined.Tune
+    TileIcon.FOLDER -> Icons.Outlined.Folder
 }
 
 fun Sky.vector(): ImageVector = when (this) {

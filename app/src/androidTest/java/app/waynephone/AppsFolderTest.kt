@@ -1,6 +1,8 @@
 package app.waynephone
 
 import android.content.Context
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.performTextReplacement
 import org.junit.Assert.assertEquals
 import org.junit.Assume.assumeTrue
 import org.junit.Test
@@ -108,6 +110,71 @@ class AppsFolderTest : WayneTest() {
         see("Edit")
         pressBack()
         assertHome()
+    }
+
+    /** A folder inside the Apps folder: made, opened, renamed and removed, with new messages in it showing outside. */
+    @Test
+    fun folderInsideTheAppsFolder() {
+        val settings = "com.android.settings"
+        instrumentation.runOnMainSync {
+            Prefs.saveUnreadApps(ctx, Prefs.unreadApps(ctx) + settings)
+            Prefs.saveTiles(ctx, Prefs.tiles(ctx).map { if (it.id == "apps") it.copy(packages = listOf(AppLauncher.ALL_APPS, settings)) else it })
+        }
+        compose.activityRule.scenario.recreate()
+        fun apps() = Prefs.tiles(ctx).first { it.id == "apps" }
+
+        tap("Apps")
+        tap("Edit")
+        savePicture("edit-folder")
+        tap("Add a folder")
+        compose.onNode(hasSetTextAction()).performTextReplacement("Extras")
+        tap("Choose apps")
+        tap("Alarms")
+        tap("Settings")
+        tap("Done")
+        savePicture("new-inner-folder")
+        tap("Save")
+        see("Extras")
+        gone("Settings") // it moved into the new folder
+        assertEquals(listOf(AppLauncher.ALARMS, settings), apps().folders.single().packages)
+        assertEquals(listOf(AppLauncher.ALL_APPS, apps().folders.single().entry), apps().packages)
+
+        arrive(message("Gail", "Hello", pkg = settings))
+        see("1 new from Gail") // on the inner folder
+        savePicture("folder-with-inner-folder")
+        tap("Extras")
+        see("Alarms")
+        see("1 new from Gail") // on the app
+        savePicture("inner-folder")
+        // Back steps out one folder at a time.
+        pressBack()
+        see("All Apps")
+        see("Extras")
+        pressBack()
+        assertHome()
+
+        tap("Apps")
+        tap("Extras")
+        tap("Edit")
+        savePicture("edit-inner-folder")
+        tap("Name and picture")
+        compose.onNode(hasSetTextAction()).performTextReplacement("Other")
+        tap("Save")
+        see("Other")
+        see("Alarms")
+        pressHome()
+        assertHome()
+
+        tap("Apps")
+        tap("Edit")
+        tap("Remove apps")
+        tap("Other")
+        see("Remove Other?")
+        savePicture("remove-inner-folder")
+        tap("Remove")
+        gone("Other")
+        assertEquals(listOf(AppLauncher.ALL_APPS), apps().packages)
+        assertEquals(emptyList<Tile>(), apps().folders)
     }
 
     /** More apps than fit: tapped through a page at a time, and new messages on a later page still show. */

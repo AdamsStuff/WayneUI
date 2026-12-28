@@ -41,11 +41,12 @@ import app.waynephone.data.groupUnread
 import java.time.ZoneId
 
 /**
- * A folder tile opened: its apps as big rows, each saying whether anything is new. With [onEdit],
+ * A folder tile opened: its apps (and folders inside it) as big rows, each saying whether anything is new. With [onEdit],
  * a small "Edit" button sits in the top corner (add, move and remove apps: EditFolder.kt).
  */
 @Composable
-fun FolderScreen(tile: Tile, unread: List<Unread>, onApp: (String) -> Unit, onEdit: (() -> Unit)? = null) {
+fun FolderScreen(tile: Tile, unread: List<Unread>, onApp: (String) -> Unit, onEdit: (() -> Unit)? = null, page: MutableIntState = remember { mutableIntStateOf(0) }) {
+    val folders = LocalFolders.current
     val colors = Palette.tile(tile.color)
     Column(
         Modifier
@@ -64,20 +65,23 @@ fun FolderScreen(tile: Tile, unread: List<Unread>, onApp: (String) -> Unit, onEd
         // One column of big rows while they fit; otherwise two across, with pages like All Apps. Nothing scrolls.
         BoxWithConstraints(Modifier.weight(1f, fill = false)) {
             val n = tile.packages.size
+            if (n == 0) Text("No apps here yet.", color = Palette.Soft, fontSize = 24.sp, modifier = Modifier.padding(horizontal = 6.dp))
             val listHeight = 104.dp * n + 14.dp * (n - 1).coerceAtLeast(0)
             if (listHeight <= maxHeight || n < 3) {
                 Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    tile.packages.forEach { pkg -> AppRow(pkg, unread.filter { it.pkg == pkg }, onApp) }
+                    tile.packages.forEach { pkg ->
+                        val apps = folders.appsIn(pkg)
+                        AppRow(pkg, unread.filter { it.pkg in apps }, onApp)
+                    }
                 }
-            } else PagedApps(tile.packages, unread, onApp)
+            } else PagedApps(tile.packages, unread, onApp, pageState = page)
         }
     }
 }
 
 @Composable
 private fun AppRow(pkg: String, mine: List<Unread>, onApp: (String) -> Unit) {
-    val context = LocalContext.current
-    val label = remember(pkg) { AppLauncher.label(context, pkg) }
+    val label = entryLabel(pkg)
     Row(
         Modifier
             .fillMaxWidth()
@@ -102,8 +106,7 @@ private fun AppRow(pkg: String, mine: List<Unread>, onApp: (String) -> Unit) {
 /** One app in the two-across layout: icon, name, and "N new" when there is something. */
 @Composable
 private fun AppCell(pkg: String, mine: List<Unread>, onApp: (String) -> Unit, modifier: Modifier) {
-    val context = LocalContext.current
-    val label = remember(pkg) { AppLauncher.label(context, pkg) }
+    val label = entryLabel(pkg)
     Column(
         modifier
             .bigTap(RoundedCornerShape(22.dp), Palette.Card, border = if (mine.isNotEmpty()) Palette.Accent else Palette.CardBorder) { onApp(pkg) }
@@ -190,9 +193,13 @@ internal fun PagedApps(
     onApp: (String) -> Unit,
     modifier: Modifier = Modifier,
     pageState: MutableIntState = remember { mutableIntStateOf(0) },
-    cell: @Composable (String, Modifier) -> Unit = { pkg, m -> AppCell(pkg, unread.filter { it.pkg == pkg }, onApp, m) },
+    cell: @Composable (String, Modifier) -> Unit = { pkg, m ->
+        val inside = LocalFolders.current.appsIn(pkg)
+        AppCell(pkg, unread.filter { it.pkg in inside }, onApp, m)
+    },
 ) {
     var page by pageState
+    val folders = LocalFolders.current
     BoxWithConstraints(modifier.fillMaxWidth()) {
         fun rowsIn(h: Dp) = ((h + 12.dp) / 132.dp).toInt().coerceAtLeast(1)
         // Leave room for the Back / More buttons only when one page isn't enough.
@@ -212,7 +219,7 @@ internal fun PagedApps(
             }
         }
         if (pages > 1) {
-            fun newIn(pkgs: List<String>) = unread.count { it.pkg in pkgs }
+            fun newIn(entries: List<String>) = entries.flatMap(folders::appsIn).let { apps -> unread.count { it.pkg in apps } }
             Row(
                 Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(72.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),

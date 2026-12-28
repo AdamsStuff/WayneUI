@@ -478,7 +478,7 @@ fun SetupScreen(
         item { Section("Show on home from these apps") }
         item {
             val candidates = remember(tiles, unreadApps) {
-                (Defaults.unreadApps(context) + tiles.flatMap { it.packages } + unreadApps)
+                (Defaults.unreadApps(context) + tiles.flatMap { it.allPackages() } + unreadApps)
                     .filter { AppLauncher.isInstalled(context, it) }
                     .distinctBy { AppLauncher.label(context, it) }
                     .sortedBy { AppLauncher.label(context, it).lowercase() }
@@ -771,6 +771,8 @@ private fun <T> Choices(options: List<Pair<T, String>>, selected: T, onPick: (T)
 
 private fun newId() = UUID.randomUUID().toString().take(8)
 
+internal fun newInnerFolder() = Tile(newId(), "New folder", TileKind.FOLDER, emptyList(), TileIcon.FOLDER, TileColor.TEAL)
+
 private fun <T> List<T>.move(from: Int, to: Int): List<T> {
     if (to !in indices) return this
     return toMutableList().apply { add(to, removeAt(from)) }
@@ -781,7 +783,7 @@ private fun describe(context: android.content.Context, t: Tile): String = when {
     t.kind == TileKind.PHONE -> "Opens the Phone page (people, recent calls, keypad)"
     t.packages.isEmpty() -> "Not set up yet"
     t.kind == TileKind.APP -> "Opens " + AppLauncher.label(context, t.packages.first())
-    else -> "Folder: " + t.packages.joinToString(", ") { AppLauncher.label(context, it) }
+    else -> "Folder: " + t.packages.joinToString(", ") { e -> t.folders.firstOrNull { it.entry == e }?.label ?: AppLauncher.label(context, e) }
 }
 
 @Composable
@@ -810,14 +812,30 @@ private fun StatusRow(title: String, detail: String, ok: Boolean, action: String
     }
 }
 
-/** Edits one tile: name, icon, color, and the app (or a folder's apps) it opens. */
+/**
+ * Edits one tile: name, icon, color, and the app (or a folder's apps) it opens. [inner] is for a folder
+ * inside another one; a folder's editor opens this again for those. [looksOnly] leaves out what it opens.
+ */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun TileEditor(tile: Tile, isNew: Boolean, onSave: (Tile) -> Unit, onDelete: () -> Unit, onCancel: () -> Unit) {
+internal fun TileEditor(tile: Tile, isNew: Boolean, onSave: (Tile) -> Unit, onDelete: (() -> Unit)?, onCancel: () -> Unit, inner: Boolean = false, looksOnly: Boolean = false) {
     var t by remember { mutableStateOf(tile) }
     var picking by remember { mutableStateOf(false) }
+    // The folder inside this one that's being made or changed. Nothing is kept until this one is saved too.
+    var folder by remember { mutableStateOf<Tile?>(null) }
     val context = LocalContext.current
 
+    folder?.let { f ->
+        TileEditor(
+            tile = f,
+            isNew = t.folders.none { it.id == f.id },
+            inner = true,
+            onSave = { t = t.withFolder(it); folder = null },
+            onDelete = { t = t.without(f.entry); folder = null },
+            onCancel = { folder = null },
+        )
+        return
+    }
     if (picking) {
         AppPicker(
             multi = t.kind == TileKind.FOLDER,
@@ -838,17 +856,18 @@ private fun TileEditor(tile: Tile, isNew: Boolean, onSave: (Tile) -> Unit, onDel
             .verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Text(if (isNew) "New tile" else "Edit tile", color = Palette.Text, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+        Text((if (isNew) "New " else "Edit ") + (if (inner) "folder" else "tile"), color = Palette.Text, fontSize = 28.sp, fontWeight = FontWeight.Bold)
         OutlinedTextField(
             value = t.label, onValueChange = { t = t.copy(label = it.take(14)) },
-            label = { Text("Name on the tile") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+            label = { Text(if (inner) "Name of the folder" else "Name on the tile") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
         )
 
+        if (!inner) {
         Text("What it does", color = Palette.Muted, fontSize = 16.sp, fontWeight = FontWeight.Bold)
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             FilterChip(
                 selected = t.kind == TileKind.APP,
-                onClick = { t = t.copy(kind = TileKind.APP, packages = t.packages.take(1)) },
+                onClick = { t = t.copy(kind = TileKind.APP, packages = t.packages.filterNot { it.startsWith(app.waynephone.FOLDER_ENTRY) }.take(1)) },
                 label = { Text("Opens one app") },
             )
             FilterChip(selected = t.kind == TileKind.FOLDER, onClick = { t = t.copy(kind = TileKind.FOLDER) }, label = { Text("Folder of apps") })
@@ -863,15 +882,20 @@ private fun TileEditor(tile: Tile, isNew: Boolean, onSave: (Tile) -> Unit, onDel
             onClick = { t = t.copy(kind = TileKind.SETTINGS, packages = emptyList()) },
             label = { Text("Opens Quick Settings") },
         )
-        if (t.kind != TileKind.SETTINGS && t.kind != TileKind.PHONE) {
+        }
+        if (!looksOnly && t.kind != TileKind.SETTINGS && t.kind != TileKind.PHONE) {
         Column(Modifier.fillMaxWidth().background(Palette.Card, RoundedCornerShape(14.dp)).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (t.packages.isEmpty()) Text("No app chosen yet", color = Palette.Muted, fontSize = 16.sp)
             t.packages.forEach { pkg ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    AppIcon(pkg, 32.dp)
-                    Text(AppLauncher.label(context, pkg), color = Palette.Text, fontSize = 17.sp, modifier = Modifier.weight(1f).padding(start = 10.dp))
+                    val inside = t.folders.firstOrNull { it.entry == pkg }
+                    androidx.compose.runtime.CompositionLocalProvider(LocalFolders provides t.folders.associateBy { it.entry }) {
+                        AppIcon(pkg, 32.dp)
+                        Text(entryLabel(pkg), color = Palette.Text, fontSize = 17.sp, modifier = Modifier.weight(1f).padding(start = 10.dp))
+                    }
+                    if (inside != null) TextButton(onClick = { folder = inside }) { Text("Edit", color = Palette.Accent, fontSize = 16.sp, fontWeight = FontWeight.Bold) }
                     if (t.kind == TileKind.FOLDER) {
-                        IconButton(onClick = { t = t.copy(packages = t.packages - pkg) }) {
+                        IconButton(onClick = { t = t.without(pkg) }) {
                             Icon(Icons.Outlined.Close, contentDescription = "Remove", tint = Palette.Muted)
                         }
                     }
@@ -886,6 +910,9 @@ private fun TileEditor(tile: Tile, isNew: Boolean, onSave: (Tile) -> Unit, onDel
                     },
                     color = Palette.Text,
                 )
+            }
+            if (t.kind == TileKind.FOLDER) OutlinedButton(onClick = { folder = newInnerFolder() }, modifier = Modifier.fillMaxWidth()) {
+                Text("Add a folder inside", color = Palette.Text)
             }
         }
         }
@@ -922,14 +949,14 @@ private fun TileEditor(tile: Tile, isNew: Boolean, onSave: (Tile) -> Unit, onDel
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             OutlinedButton(onClick = onCancel, modifier = Modifier.weight(1f)) { Text("Cancel", color = Palette.Text) }
             Button(
-                onClick = { onSave(t.copy(label = t.label.trim().ifBlank { "Tile" })) },
-                enabled = t.packages.isNotEmpty(),
+                onClick = { onSave(t.tidy().copy(label = t.label.trim().ifBlank { if (inner) "Folder" else "Tile" })) },
+                enabled = looksOnly || t.packages.isNotEmpty(),
                 modifier = Modifier.weight(1f),
                 colors = ButtonDefaults.buttonColors(containerColor = Palette.Accent, contentColor = Palette.OnAccent),
             ) { Text("Save", fontWeight = FontWeight.Bold) }
         }
-        if (!isNew) {
-            TextButton(onClick = onDelete) { Text("Remove this tile", color = Palette.Danger) }
+        if (!isNew && onDelete != null) {
+            TextButton(onClick = onDelete) { Text(if (inner) "Remove this folder" else "Remove this tile", color = Palette.Danger) }
         }
     }
 }
