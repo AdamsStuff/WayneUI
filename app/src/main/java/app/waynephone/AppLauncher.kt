@@ -22,7 +22,7 @@ object AppLauncher {
     /** Not a real app: a folder or tile entry that opens WayneUI's list of every app. */
     const val ALL_APPS = "@all-apps"
 
-    /** Not a real app: the first entry in All Apps, a second way to WayneUI's alarms and timer besides tapping the time. */
+    /** Not a real app: first in All Apps, and a folder or tile entry. A second way to WayneUI's alarms and timer besides tapping the time. */
     const val ALARMS = "@alarms"
 
     private fun la(c: Context) = c.getSystemService(LauncherApps::class.java)
