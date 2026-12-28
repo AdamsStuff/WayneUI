@@ -66,7 +66,7 @@ class RealNotificationsTest : WayneTest(listener = true) {
         see("1 NEW")
         // The app clears its notification (Wayne read it there): it leaves home.
         nm.cancel(1)
-        see("No new messages or calls", timeoutMs = 10_000)
+        gone("1 NEW", timeoutMs = 10_000)
     }
 
     @Test

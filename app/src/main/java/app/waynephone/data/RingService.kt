@@ -21,11 +21,10 @@ import android.os.VibrationEffect
 import android.os.VibratorManager
 import android.provider.Settings
 import app.waynephone.RingActivity
+import app.waynephone.TimeText
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZonedDateTime
-import java.time.format.DateTimeFormatter
-import java.util.Locale
 import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -89,9 +88,8 @@ class RingService : Service() {
             running?.alert()
         }
 
-        private val timeFormat = DateTimeFormatter.ofPattern("h:mm a", Locale.US)
-        private val hourFormat = DateTimeFormatter.ofPattern("h a", Locale.US)
-        fun timeOf(a: WayneAlarm): String = LocalTime.of(a.hour, a.minute).let { if (a.minute == 0) hourFormat.format(it) else timeFormat.format(it) }
+        /** The time [a] is set for (a repeating one's first ring of the day). */
+        fun timeOf(a: WayneAlarm): String = TimeText.time(LocalTime.of(a.hour, a.minute))
     }
 
     private val handler = Handler(Looper.getMainLooper())
@@ -223,7 +221,7 @@ class RingService : Service() {
             val a = AlarmStore.alarms(this).firstOrNull { it.slot == r.slot }
             if (round >= ROUNDS || a == null) {
                 AlarmStore.setRound(this, r.slot, 0)
-                if (a != null) AlarmStore.addMissed(this, a.name, AlarmMath.dayOf(a, ZonedDateTime.now()), timeOf(a))
+                if (a != null) ZonedDateTime.now().let { AlarmStore.addMissed(this, a.name, AlarmMath.dayOf(a, it), AlarmMath.timeOf(a, it)) }
                 else AlarmStore.addMissed(this, r.title, LocalDate.now(), "")
             } else {
                 AlarmStore.setRound(this, r.slot, round)

@@ -10,8 +10,10 @@ messages and missed calls shown front and center so they don't get lost in the n
   (WhatsApp, Text messages, Messenger: the ones installed). The small **Edit** button in any folder adds, moves and removes apps, and makes folders inside it; change them in Home Screen Configuration.
 - **Phone page** (the Phone tile): Favorites (up to 6 people), Recent, Keypad and Contacts, as tabs
   at the bottom. Every call asks "Call Linda?" first.
-- **Nothing new:** a calm "No new messages or calls" line, and the calendar shows the next 3 events.
-- **Tap the time** (or **Alarms**, first in All Apps; it can also be added to a folder like any app) for WayneUI's own Alarms and Timer page (up to six alarms, each with any name you type); a ringing alarm shows a big Stop button over the lock screen.
+- **Alarm bar:** always under the clock. "Alarms on" with when the next one rings, or a yellow "Alarms off". Tapping it turns all
+  his alarms off, or back on (the ones that were on before), and asks first. While an alarm rings, the way to its Stop button takes its place.
+- **Nothing new:** the calendar shows the next 3 events.
+- **Tap the time** (or **Alarms**, first in All Apps; it can also be added to a folder like any app) for WayneUI's own Alarms and Timer page (up to six alarms, each with any name you type, once a day or every few hours: "Every 4 hours, 8 AM to 8 PM" counts as one and switches on and off as one); a ringing alarm shows a big Stop button over the lock screen.
 - **Quick Settings:** Wi-Fi, internet, ringer, Do Not Disturb and airplane mode in plain words.
   Yellow rows are problems; tapping fixes them, or opens Android's own switch where apps aren't
   allowed to (Wi-Fi, data, airplane mode). Also Restart (opens the power menu when the Quick Settings helper is on, otherwise shows the button steps) and Settings.

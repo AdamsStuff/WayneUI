@@ -108,6 +108,8 @@ private sealed interface Screen {
     data object Help : Screen
     /** Tapping the time: alarms and timer. */
     data object Clock : Screen
+    /** Tapping the alarm bar on home: "Turn alarms off?" (or on). */
+    data class AlarmSwitch(val turnOn: Boolean) : Screen
 }
 
 private const val MINUTE = 60_000L
@@ -202,14 +204,16 @@ private fun Root(homePresses: Int) {
         events = if (showCalendar) withContext(Dispatchers.IO) { CalendarRepo.load(context) } else emptyList()
     }
 
-    // Wayne's next alarm shows in "Coming up" among his appointments.
+    // The bar on home that says whether his alarms are on, and when the next one rings.
     val alarmChanges by app.waynephone.data.AlarmStore.changes.collectAsState()
-    val homeEvents = remember(events, alarmChanges, now / MINUTE) {
-        app.waynephone.data.AlarmMath.withNextAlarm(events, app.waynephone.data.AlarmStore.alarms(context), java.time.ZonedDateTime.now()) { app.waynephone.data.AlarmStore.nextOff(context, it) }
-    }
-    // Within 4 hours of ringing it has a bar under the clock instead.
-    val alarmSoon = remember(alarmChanges, now / MINUTE) {
-        app.waynephone.data.AlarmMath.ringSoon(app.waynephone.data.AlarmStore.alarms(context), java.time.ZonedDateTime.now()) { app.waynephone.data.AlarmStore.nextOff(context, it) }
+    val alarmBar = remember(alarmChanges, now / MINUTE) {
+        val all = app.waynephone.data.AlarmStore.alarms(context)
+        val next = app.waynephone.data.AlarmMath.nextRing(all, java.time.ZonedDateTime.now()) { app.waynephone.data.AlarmStore.nextOff(context, it) }
+        when {
+            all.isEmpty() -> app.waynephone.ui.AlarmBar.None
+            next == null -> app.waynephone.ui.AlarmBar.Off
+            else -> app.waynephone.ui.AlarmBar.On(next)
+        }
     }
 
     // Weather: from the saved reading straight away, then at most every 15 minutes.
@@ -372,7 +376,7 @@ private fun Root(homePresses: Int) {
                         weather = weather,
                         tiles = tiles,
                         unread = unread,
-                        events = if (showCalendar) homeEvents else null,
+                        events = if (showCalendar) events else null,
                         onTile = { t ->
                             when {
                                 t.kind == TileKind.FOLDER -> { folderPages.clear(); screen = Screen.Folder(t.id) }
@@ -387,14 +391,16 @@ private fun Root(homePresses: Int) {
                         },
                         onUnread = open,
                         onSeeAll = { screen = Screen.AllNew },
-                        onEvent = { e -> if (e.id < 0) screen = Screen.Clock else AppLauncher.start(context, CalendarRepo.open(e)) },
+                        onEvent = { e -> AppLauncher.start(context, CalendarRepo.open(e)) },
                         onClockTap = { screen = Screen.Clock },
                         onWeatherTap = weatherApp?.let { pkg -> { AppLauncher.launch(context, pkg); Unit } },
                         onDateTaps = { screen = Screen.Setup },
                         photo = photo,
                         alerts = lines.map { it.text },
                         settingsTag = if (hasSettingsTile) app.waynephone.data.settingsTag(alerts) else null,
-                        alarmSoon = alarmSoon,
+                        alarms = alarmBar,
+                        // Asks first, either way. With none set up there's nothing to turn on: the alarms page, to add one.
+                        onAlarms = { screen = if (alarmBar == app.waynephone.ui.AlarmBar.None) Screen.Clock else Screen.AlarmSwitch(turnOn = alarmBar == app.waynephone.ui.AlarmBar.Off) },
                         ringing = ringing?.title,
                         onRinging = { AppLauncher.start(context, Intent(context, RingActivity::class.java)) },
                         onAlertTap = {
@@ -405,8 +411,6 @@ private fun Root(homePresses: Int) {
                                 else -> { screen = Screen.Help }
                             }
                         },
-                        // Without notification access, or with WhatsApp's notifications off, "No new messages" would be a false all-clear.
-                        canSeeMessages = app.waynephone.data.Need.MESSAGES !in needs && app.waynephone.data.Need.APP_NOTIFICATIONS !in needs,
                     )
                 }
                 is Screen.Folder -> CompositionLocalProvider(LocalDensity provides wayneDensity) {
@@ -556,6 +560,9 @@ private fun Root(homePresses: Int) {
                 }
                 Screen.Clock -> CompositionLocalProvider(LocalDensity provides wayneDensity) {
                     ClockScreen(now, onHome = { screen = Screen.Home })
+                }
+                is Screen.AlarmSwitch -> CompositionLocalProvider(LocalDensity provides wayneDensity) {
+                    app.waynephone.ui.AlarmSwitchScreen(s.turnOn, onDone = { screen = Screen.Home })
                 }
                 Screen.Help -> CompositionLocalProvider(LocalDensity provides wayneDensity) {
                     HelpScreen()
