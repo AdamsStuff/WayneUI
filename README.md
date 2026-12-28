@@ -52,12 +52,32 @@ The key goes in repo secrets (**Settings → Secrets and variables → Actions**
 Keep a copy of the keystore somewhere safe. If it's lost, the next update means uninstalling,
 which wipes Wayne's setup (save it first: Settings, **Save or load setup**).
 
+## Sending an update
+
+WayneUI can update itself, so Wayne never has to download anything. A normal build doesn't reach him; one has to be sent:
+
+1. Merge the fix to `main` and wait for **Build APK** to finish. Try that build on another phone first.
+2. **Actions → Build APK → Run workflow**, tick **Send to Wayne's phone**, and run it on `main`. This copies the
+   newest APK to the `wayne` release; it doesn't build a new one.
+
+His phone looks there about once an hour. It installs the update while the screen is off, never during a call or within
+15 minutes of an alarm or timer, and comes back with its setup, alarms and permissions. An update only goes
+forward: to undo one, revert it on `main` and send the new build.
+
+This needs **Updates → Install updates → Allow** in Home Screen Configuration, and Samsung's Auto Blocker left off
+(**Settings → Security and privacy → Auto Blocker**). Phones without that permission never look for updates.
+**Check now** on the same page updates straight away. WayneUI never shows Android's install question on its own; if
+Android insists on one, the Updates page says so.
+
+Google's [developer verification](https://developer.android.com/developer-verification/guides/faq) will block updates
+from unregistered developers when it goes worldwide in 2027, so register `app.waynephone` and its signing key before then.
+
 ## Automated tests
 
 - `./gradlew :app:testDebugUnitTest`: quick logic tests, run before every APK build.
 - **UI tests** (GitHub Actions → **UI tests**, on every push to `main`): on an Android 14 emulator
   shaped like the A54 (1080x2340, three-button navbar), once at normal size and once with display
-  zoom and font size maxed. Screen tests (`app/src/androidTest`) tap through home, Quick Settings,
+  zoom and font size maxed (that pass also checks WayneUI installs an update over itself with no prompt). Screen tests (`app/src/androidTest`) tap through home, Quick Settings,
   folders, the clock and timer, Home Screen Configuration, new messages and missed calls (including
   real notifications and Call back), and check that Back and Home always lead home. Then a monkey test
   sends 5,000 random taps, swipes and key presses and checks WayneUI never crashes and Home still
@@ -77,6 +97,8 @@ which wipes Wayne's setup (save it first: Settings, **Save or load setup**).
    - **Calendar → Allow**.
    - **Phone page → Allow** (recent calls, and ringing straight after "Call …?").
    - **Do not disturb control → Allow** (lets Quick Settings turn Do Not Disturb off).
+   - On the **Updates** page: **Install updates → Allow**, so fixes can be sent from afar (see "Sending an update").
+     Leave Samsung's **Auto Blocker** off.
    - Optional: **Quick Settings helper → Turn on**, then Installed apps → WayneUI restart button.
      This lets Restart open the power menu (it may also need "Allow restricted settings").
      Without it, Restart shows the side-button steps instead.

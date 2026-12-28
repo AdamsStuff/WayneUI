@@ -2,18 +2,59 @@ name: Build APK
 
 # Every push to main runs the tests and builds a signed release APK, attached to the run as
 # "WayneUI-apk". Pushing a tag like v1 also publishes it as a GitHub Release for easy download.
+# Run by hand with "Send to Wayne's phone" ticked, it builds nothing: it hands the newest main build to
+# Wayne's phone, which installs it by itself (README, "Sending an update").
 on:
   push:
     branches: [main]
     tags: ["v*"]
   pull_request:
   workflow_dispatch:
+    inputs:
+      send_to_wayne:
+        description: "Send to Wayne's phone (the newest main build, installs by itself)"
+        type: boolean
+        default: false
 
 permissions:
   contents: write
 
 jobs:
+  send:
+    name: Send to Wayne's phone
+    if: github.event_name == 'workflow_dispatch' && inputs.send_to_wayne && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      # The same file as the "latest" download, so what was tried on another phone is what he gets.
+      - name: Send the newest build
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release download latest -p WayneUI.apk
+          aapt2=$(ls "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -1)
+          version=$("$aapt2" dump badging WayneUI.apk | sed -nE "s/^package:.* versionCode='([0-9]+)'.*/\1/p")
+          [ -n "$version" ] || { echo "::error::Couldn't read the version of the newest build."; exit 1; }
+          if gh release view wayne > /dev/null 2>&1; then
+            sent=$(gh release download wayne -p version.txt -O - 2>/dev/null | cut -d' ' -f1 || true)
+            if [ "${sent:-0}" -ge "$version" ]; then
+              echo "::error::Build $sent was already sent and the newest build is $version. Phones only install a higher number: push the fix to main first."
+              exit 1
+            fi
+          else
+            # A pre-release, so it never becomes the "latest" download.
+            gh release create wayne --target "$GITHUB_SHA" --prerelease --title "Wayne's phone"
+          fi
+          echo "$version $(sha256sum WayneUI.apk | cut -d' ' -f1)" > version.txt
+          # version.txt last: phones only look at the APK once it names a newer one.
+          gh release upload wayne WayneUI.apk --clobber
+          gh release upload wayne version.txt --clobber
+          gh release edit wayne --prerelease --title "Wayne's phone (build $version)" \
+            --notes "Sent $(date -u '+%Y-%m-%d %H:%M') UTC. His phone looks here about once an hour and installs it while the screen is off."
+          echo "Sent build $version." | tee -a "$GITHUB_STEP_SUMMARY"
+
   build:
+    if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.send_to_wayne) }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -63,7 +104,7 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/v')
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" WayneUI-*.apk --title "$GITHUB_REF_NAME" --generate-notes
+        run: gh release create "$GITHUB_REF_NAME" WayneUI-*.apk --title "$GITHUB_REF_NAME" --generate-notes --latest=false
 
       # Every main build also replaces the "latest" release, so the newest APK is always at
       # https://github.com/AdamsStuff/WayneUI/releases/latest/download/WayneUI.apk (no sign-in needed).

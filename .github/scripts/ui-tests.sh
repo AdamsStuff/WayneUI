@@ -2,7 +2,8 @@
 # Runs inside the emulator (see .github/workflows/ui-tests.yml).
 #   1. Make the emulator look like Wayne's Galaxy A54: 1080x2340, with the given density and font size.
 #   2. Screen tests (app/src/androidTest): tap through every screen and check for crashes or getting stuck.
-#   3. Monkey test: thousands of random taps, swipes and Back/Home presses, then check WayneUI is
+#   3. Update test (one pass only): WayneUI installs a newer build over itself (update-test.sh).
+#   4. Monkey test: thousands of random taps, swipes and Back/Home presses, then check WayneUI is
 #      still alive and comes back on Home.
 # Env: DENSITY, FONT_SCALE, MONKEY_EVENTS, MONKEY_SEED.
 set -euo pipefail
@@ -51,6 +52,13 @@ adb shell cmd notification allow_listener "$PKG/$PKG.data.UnreadListener" || tru
 adb shell input keyevent KEYCODE_HOME
 sleep 2
 adb logcat -c || true
+
+if [ "$FONT_SCALE" = "2.0" ]; then
+  bash .github/scripts/update-test.sh || status=1
+  adb logcat -d > "$OUT/logcat-update.txt" || true
+  adb shell input keyevent KEYCODE_WAKEUP
+  adb logcat -c || true
+fi
 
 echo "Monkey: $MONKEY_EVENTS events, seed $MONKEY_SEED (re-run with the same seed to replay)."
 # Taps, swipes, Back/Home/volume keys; launching other apps is blocked (-p). A crash in some other

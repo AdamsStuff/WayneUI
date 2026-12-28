@@ -31,6 +31,8 @@ android {
         // Each GitHub build gets a higher number, so a new APK installs over the old one.
         versionCode = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt()
         versionName = "0.1.${System.getenv("GITHUB_RUN_NUMBER") ?: "0"}"
+        // Where WayneUI looks for an update from family (data/Updater.kt, README "Sending an update").
+        buildConfigField("String", "UPDATE_URL", "\"https://github.com/AdamsStuff/WayneUI/releases/download/wayne/\"")
         // Screen tests (app/src/androidTest), run on an emulator by .github/workflows/ui-tests.yml.
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -51,6 +53,10 @@ android {
     }
 
     buildTypes {
+        debug {
+            // The emulator's name for the computer it runs on: .github/scripts/update-test.sh serves an update there.
+            buildConfigField("String", "UPDATE_URL", "\"http://10.0.2.2:8123/\"")
+        }
         release {
             isMinifyEnabled = true
             isShrinkResources = true
