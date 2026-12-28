@@ -81,7 +81,7 @@ private val Round16 = RoundedCornerShape(16.dp)
 private const val MAX_UNREAD = 3
 
 /** How long family holds the date to open Setup. Long, so Wayne never lands there by accident. */
-const val SETUP_HOLD_MS = 7_000L
+const val SETUP_HOLD_MS = 5_000L
 
 @Composable
 fun HomeScreen(
@@ -99,7 +99,7 @@ fun HomeScreen(
     /** Opens the alarms and timer page. */
     onClockTap: () -> Unit,
     onWeatherTap: (() -> Unit)?,
-    /** Hidden: holding the date for 7 seconds opens Setup. */
+    /** Hidden: holding the date for 5 seconds opens Setup. */
     onDateHold: () -> Unit,
     /** Lines under the clock (a missed alarm, a lost permission); empty hides the alert. */
     alerts: List<String> = emptyList(),

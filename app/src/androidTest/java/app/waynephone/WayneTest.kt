@@ -190,7 +190,7 @@ abstract class WayneTest(
     /** The time on home, which opens the alarms and timer page. */
     protected fun tapClock() = tap(hasText(TimeText.amPm(System.currentTimeMillis(), zone)) and hasClickAction(), what = "the clock")
 
-    /** The date on home, held for [ms] (7 seconds opens Home Screen Configuration). */
+    /** The date on home, held for [ms] (5 seconds opens Home Screen Configuration). */
     protected fun holdDate(ms: Long = SETUP_HOLD_MS + 500) {
         compose.onAllNodes(hasText(todayText))[0].performTouchInput { longClick(durationMillis = ms) }
         compose.waitForIdle()
