@@ -75,6 +75,7 @@ import app.waynephone.TileColor
 import app.waynephone.TileIcon
 import app.waynephone.TileKind
 import app.waynephone.Prefs
+import app.waynephone.data.ActivityLog
 import app.waynephone.data.Watch
 import app.waynephone.data.Calls
 import app.waynephone.data.Favorite
@@ -196,6 +197,10 @@ fun SetupScreen(
         }
     }
 
+    var logOn by remember { mutableStateOf(ActivityLog.isOn(context)) }
+    var sharingLog by remember { mutableStateOf(false) }
+    var logFailed by remember { mutableStateOf(false) }
+
     val roles = context.getSystemService(RoleManager::class.java)
     val isHome = remember(checks) { roles?.isRoleHeld(RoleManager.ROLE_HOME) == true }
     val hasNotif = remember(checks) { UnreadStore.hasAccess(context) }
@@ -284,6 +289,7 @@ fun SetupScreen(
             }
             MenuRow("Updates", summary) { page = SetupPage.UPDATES }
         }
+        item { MenuRow("Share log", if (logOn) "What WayneUI did in the last two weeks" else "Off") { page = SetupPage.LOG } }
 
         item { Section("If WayneUI stops working") }
         item {
@@ -636,6 +642,55 @@ fun SetupScreen(
             Text(listOfNotNull("This is version ${BuildConfig.VERSION_NAME}.", problem).joinToString(" "), color = Palette.Muted, fontSize = 15.sp)
         }
             }
+            SetupPage.LOG -> {
+        item {
+            Text(
+                "Helps find out why an alarm, message or call was missed. It notes when alarms rang and were stopped, when messages and calls " +
+                    "came up on home and left, crashes, restarts, updates, and changes to permissions, sound, Do Not Disturb, Wi-Fi, mobile data and airplane mode.",
+                color = Palette.Muted, fontSize = 15.sp,
+            )
+        }
+        item {
+            Text(
+                "It leaves out names, phone numbers, message text and alarm names. It stays on this phone, each day is deleted after two weeks, and nothing is sent unless you share it.",
+                color = Palette.Muted, fontSize = 15.sp,
+            )
+        }
+        item {
+            Button(
+                enabled = logOn && !sharingLog,
+                onClick = {
+                    sharingLog = true
+                    logFailed = false
+                    scope.launch {
+                        val share = withContext(Dispatchers.IO) { runCatching { ActivityLog.share(context.applicationContext) }.getOrNull() }
+                        logFailed = share == null || !AppLauncher.start(context, share)
+                        sharingLog = false
+                    }
+                },
+                colors = ButtonDefaults.buttonColors(containerColor = Palette.Accent, contentColor = Palette.OnAccent),
+            ) { Text("Share the log", fontWeight = FontWeight.Bold) }
+        }
+        if (logFailed) item { Text("That didn't work. Try again.", color = Palette.Text, fontSize = 18.sp, fontWeight = FontWeight.Bold) }
+        item {
+            Row(
+                Modifier.padding(top = 14.dp).fillMaxWidth().background(Palette.Card, RoundedCornerShape(14.dp)).padding(14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f).padding(end = 12.dp)) {
+                    Text("Keep a log", color = Palette.Text, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                    Text("Turning it off deletes what's there.", color = Palette.Muted, fontSize = 14.sp)
+                }
+                Switch(
+                    checked = logOn,
+                    onCheckedChange = { on ->
+                        logOn = on
+                        scope.launch(Dispatchers.IO) { runCatching { ActivityLog.setOn(context.applicationContext, on) } }
+                    },
+                )
+            }
+        }
+            }
             SetupPage.BACKUP -> {
         item {
             Text(
@@ -666,6 +721,7 @@ private enum class SetupPage(val title: String) {
     PHOTO("Background photo"),
     BACKUP("Save or load setup"),
     UPDATES("Updates"),
+    LOG("Share log"),
 }
 
 @Composable

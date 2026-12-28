@@ -64,9 +64,18 @@ object UnreadStore {
         !hasAccess(c) || (!connected && android.os.SystemClock.elapsedRealtime() - createdAt > 20_000)
     private var prefs: android.content.SharedPreferences? = null
 
+    // For the activity log: why Android took a notification away, by its key.
+    private var log: Context? = null
+    private val reasons = HashMap<String, String>()
+    /** What [load] brought back, until it has been published. */
+    private var restored = emptySet<String>()
+
+    internal fun removed(key: String, reason: String) { reasons[key] = reason }
+
     private fun load(c: Context) {
         if (loaded) return
         loaded = true
+        log = c.applicationContext
         prefs = c.applicationContext.getSharedPreferences("wayne_kept", Context.MODE_PRIVATE)
         kept = KeptCodec.decode(prefs?.getString("kept", null))
             // The notification's own call-back button didn't survive the restart, so the row needs a number.
@@ -75,6 +84,7 @@ object UnreadStore {
         // notification in a restart, and the apps don't all post theirs again.
         live = KeptCodec.decode(prefs?.getString("live", null))
         keepLive(c)
+        restored = kept.map { it.key }.toSet()
     }
 
     /** Shows what was waiting before a restart, without waiting for the listener to connect. */
@@ -115,10 +125,17 @@ object UnreadStore {
         publish()
     }
 
-    private fun publish() {
+    /** [why]: what Wayne just did, for the log. */
+    private fun publish(why: String? = null) {
         val liveKeys = live.map { it.key }.toSet()
+        val before = _items.value
         _items.value = (live + kept.filter { it.key !in liveKeys }).sortedByDescending { it.time }
         prefs?.edit()?.putString("kept", KeptCodec.encode(kept))?.putString("live", KeptCodec.encode(live))?.apply()
+        log?.let { c ->
+            ActivityLog.items(c, before, _items.value, why, HashMap(reasons), restored) { counts(c, it) }
+            restored = emptySet()
+            reasons.keys.retainAll(_items.value.map { it.key }.toSet())
+        }
     }
 
     internal fun set(c: Context, list: List<Unread>) {
@@ -130,6 +147,7 @@ object UnreadStore {
     /** Swiped away (not opened): keep showing it on home. */
     internal fun keep(c: Context, u: Unread) {
         load(c)
+        if (counts(c, u)) ActivityLog.item(c, u, "notification gone, kept on home: ${reasons.remove(u.key) ?: "not opened"}")
         kept = kept.filter { it.key != u.key } + u
         publish()
     }
@@ -145,12 +163,13 @@ object UnreadStore {
     /** Wayne opened this chat from home: forget kept items for it. */
     fun opened(c: Context, u: Unread) {
         load(c)
+        ActivityLog.item(c, u, "opened or called back from home")
         // A missed call kept from the call log can have another package than its notification.
         val same = { it: Unread -> (it.pkg == u.pkg || u.missedCall) && it.from.equals(u.from, true) && it.missedCall == u.missedCall }
         kept = kept.filterNot(same)
         // Called back or looked at: take that caller's notifications away, as the phone app may not.
         if (u.missedCall) live.filter(same).forEach { UnreadListener.dismiss(it.key) }
-        publish()
+        publish("opened or called back from home")
     }
 
     /** Wayne saw these missed calls among the Phone page's recent calls. */
@@ -159,7 +178,7 @@ object UnreadStore {
         val keys = seen.map { it.key }.toSet()
         if (kept.none { it.key in keys }) return
         kept = kept.filter { it.key !in keys }
-        publish()
+        publish("seen on the Phone page")
     }
 
     /** Wayne opened this app from a tile or folder: he's seen what was waiting there. */
@@ -168,7 +187,7 @@ object UnreadStore {
         if (app.waynephone.Defaults.isDialer(c, pkg)) app.waynephone.Prefs.setMissedSeen(c, System.currentTimeMillis())
         if (kept.none { it.pkg == pkg }) return
         kept = kept.filter { it.pkg != pkg }
-        publish()
+        publish("its app was opened from a tile")
     }
 
     fun hasAccess(c: Context): Boolean =
@@ -246,6 +265,8 @@ class UnreadListener : NotificationListenerService() {
     override fun onListenerConnected() {
         connected = this
         UnreadStore.setConnected(true)
+        ActivityLog.add(this, "message") { "Message alerts connected" }
+        ActivityLog.checkPhone(this)
         refresh()
     }
 
@@ -254,6 +275,8 @@ class UnreadListener : NotificationListenerService() {
         read.clear()
         withMessages.clear()
         UnreadStore.setConnected(false)
+        ActivityLog.add(this, "message") { "Message alerts DISCONNECTED by Android: new messages can't be seen" }
+        ActivityLog.checkPhone(this)
         UnreadStore.lost(this)
         requestRebind(ComponentName(this, UnreadListener::class.java))
     }
@@ -274,6 +297,7 @@ class UnreadListener : NotificationListenerService() {
             val waiting = cleared && u != null && u.missedCall && app.waynephone.Defaults.isDialer(this, u.pkg) &&
                 Calls.waiting(u, app.waynephone.Prefs.missedSeen(this), app.waynephone.Prefs.missedSeenFrom(this))
             val ours = dismissing.remove(sbn.key)
+            UnreadStore.removed(sbn.key, if (ours) "WayneUI cleared it, as it was dealt with" else LogText.removal(reason))
             if (!ours && (unread(reason) || waiting)) u?.let { UnreadStore.keep(this, it) } else UnreadStore.drop(this, sbn.key)
         }
         refresh()
