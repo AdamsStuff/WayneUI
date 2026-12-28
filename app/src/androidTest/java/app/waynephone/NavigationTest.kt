@@ -7,7 +7,9 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.performTextInput
 import androidx.test.espresso.intent.Intents.intended
 import androidx.test.espresso.intent.matcher.IntentMatchers.hasAction
 import androidx.test.espresso.intent.matcher.IntentMatchers.hasExtra
@@ -200,22 +202,34 @@ class NavigationTest : WayneTest() {
         tap("Add alarm")
         see("New alarm")
         tap("+") // hour: 8 → 9
+        tap("Add a name")
+        see("Alarm name")
+        compose.onNode(hasSetTextAction()).performTextInput("Water the plants")
+        tap("Done")
+        see("New alarm")
+        see("Water the plants")
         tap("Save alarm")
         see("Alarm saved")
         see("9:00", timeoutMs = 8_000)
-        see("Morning tablets")
+        see("Water the plants")
         tap("On")
-        see("Turn off Morning tablets?")
+        see("Turn off Water the plants?")
         tap("Keep it on")
         see("On")
         tap("On")
         tap("Turn off")
         see("Off")
         see("All alarms are off")
-        tap("Morning tablets")
+        tap("Water the plants")
         see("Set alarm")
+        // The old name is selected, so typing replaces it.
+        tap("Water the plants")
+        compose.onNode(hasSetTextAction()).performTextInput("Feed the cat")
+        tap("Done")
+        see("Feed the cat")
+        gone("Water the plants")
         tap("Delete alarm")
-        see("Delete Morning tablets?")
+        see("Delete Feed the cat?")
         tap("Delete")
         see("No alarms set")
     }
@@ -224,7 +238,7 @@ class NavigationTest : WayneTest() {
     @Test
     fun sixAlarmsAllInReach() {
         fun onScreen(m: SemanticsMatcher) = compose.onAllNodes(m)[0].assertIsDisplayed()
-        val names = app.waynephone.data.AlarmMath.NAMES
+        val names = listOf("Wake up", "Lunch", "Call Linda", "Water the plants", "Bedtime")
         allowAlarms()
         instrumentation.runOnMainSync {
             for (i in 0 until 5) app.waynephone.data.AlarmStore.save(ctx, app.waynephone.data.WayneAlarm(i, 7 + 3 * i, 30, names[i], app.waynephone.data.AlarmDays.EVERY_DAY, true))

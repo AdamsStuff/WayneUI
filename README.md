@@ -11,7 +11,7 @@ messages and missed calls shown front and center so they don't get lost in the n
 - **Phone page** (the Phone tile): Favorites (up to 6 people), Recent, Keypad and Contacts, as tabs
   at the bottom. Every call asks "Call Linda?" first.
 - **Nothing new:** a calm "No new messages or calls" line, and the calendar shows the next 3 events.
-- **Tap the time** (or **Alarms**, first in All Apps; it can also be added to a folder like any app) for WayneUI's own Alarms and Timer page; a ringing alarm shows a big Stop button over the lock screen.
+- **Tap the time** (or **Alarms**, first in All Apps; it can also be added to a folder like any app) for WayneUI's own Alarms and Timer page (up to six alarms, each with any name you type); a ringing alarm shows a big Stop button over the lock screen.
 - **Quick Settings:** Wi-Fi, internet, ringer, Do Not Disturb and airplane mode in plain words.
   Yellow rows are problems; tapping fixes them, or opens Android's own switch where apps aren't
   allowed to (Wi-Fi, data, airplane mode). Also Restart (opens the power menu when the Quick Settings helper is on, otherwise shows the button steps) and Settings.
