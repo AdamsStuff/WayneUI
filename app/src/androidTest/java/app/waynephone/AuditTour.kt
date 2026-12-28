@@ -57,6 +57,7 @@ class AuditTour : WayneTest() {
         AlarmStore.save(c, WayneAlarm(0, 8, 0, "Morning tablets", AlarmDays.EVERY_DAY, true))
         AlarmStore.save(c, WayneAlarm(1, 20, 30, "Evening tablets", AlarmDays.EVERY_DAY, true))
         Prefs.setPlace(c, app.waynephone.data.Place("Baltimore", 39.29, -76.61))
+        Prefs.setWatch(c, setOf(Watch.WIFI, Watch.RINGER))
         WeatherRepo.save(c, Weather(41, Sky.PARTLY, "Rain later"))
         fakeData(c)
     }
@@ -287,14 +288,14 @@ class AuditTour : WayneTest() {
             app.waynephone.data.TimerNotice.update(ctx)
         }
         stop("home-alerts") {
-            Prefs.setWatch(ctx, setOf(Watch.WIFI, Watch.RINGER))
+            // Home reads the settings as it opens; the 3-second re-check doesn't run under a test clock.
+            fun reopenHome() { tap("Settings"); pressBack() }
             shell("svc wifi disable")
             Thread.sleep(2_000)
-            // Home reads the settings as it opens; the 3-second re-check doesn't run under a test clock.
-            compose.activityRule.scenario.recreate()
+            reopenHome()
             shot("home-one-setting-off")
             ctx.getSystemService(android.media.AudioManager::class.java).ringerMode = android.media.AudioManager.RINGER_MODE_VIBRATE
-            compose.activityRule.scenario.recreate()
+            reopenHome()
             shot("home-alerts")
             arrive(message("Gail", "Call me when you can", 2), missedCall("Mike Jennings", "5550100003", 25))
             Thread.sleep(1_000)
@@ -303,7 +304,6 @@ class AuditTour : WayneTest() {
             shot("quick-settings-problems")
             shell("svc wifi enable")
             normalRinger()
-            Prefs.setWatch(ctx, emptySet())
             arrive()
         }
         stop("alarm-ringing") {
