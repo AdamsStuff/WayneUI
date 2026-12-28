@@ -56,6 +56,9 @@ data class WayneAlarm(
     val named get() = name != AlarmMath.NO_NAME
 }
 
+/** The next ring of [alarm], at [at] (ms). */
+data class NextRing(val alarm: WayneAlarm, val at: Long)
+
 object AlarmMath {
     /** Room for six alarms: what fits on the Clock page. Stays below [AlarmScheduler.TIMER], the timer's slot. */
     const val MAX = 6
@@ -133,16 +136,31 @@ object AlarmMath {
         return if (again) next(a, t) else t
     }
 
+    /** How close a ring has to be for the "Alarm at 8 PM" bar on home. */
+    const val SOON_MS = 4 * 60 * 60_000L
+
+    /** The next alarm to ring, or null when none is on. [dueAt] is when a slot's ring is set for with Android, or 0. */
+    fun nextRing(alarms: List<WayneAlarm>, now: ZonedDateTime, dueAt: (Int) -> Long = { 0L }): NextRing? {
+        val nowMs = now.toInstant().toEpochMilli()
+        return alarms.filter { it.on }
+            .map { NextRing(it, dueAt(it.slot).takeIf { d -> d > nowMs } ?: next(it, now).toInstant().toEpochMilli()) }
+            .minByOrNull { it.at }
+    }
+
+    /** [nextRing] when it's at most [SOON_MS] away, else null. */
+    fun ringSoon(alarms: List<WayneAlarm>, now: ZonedDateTime, dueAt: (Int) -> Long = { 0L }): NextRing? =
+        nextRing(alarms, now, dueAt)?.takeIf { it.at - now.toInstant().toEpochMilli() <= SOON_MS }
+
+    /** The [Event.id] of slot [slot]'s alarm in "Coming up": negative, so a tap can tell it from a real event. */
+    fun eventId(slot: Int): Long = -1L - slot
+
     /**
      * The next alarm to ring as a calendar entry for "Coming up" on home ("Alarm: Morning tablets"),
-     * or null when none is on. [dueAt] is when a slot's ring is set for with Android, or 0. Its id is negative (-1 - slot), so a tap can tell it from a real event.
+     * or null when none is on. [dueAt] as in [nextRing]; the id is [eventId].
      */
     fun nextAsEvent(alarms: List<WayneAlarm>, now: ZonedDateTime, dueAt: (Int) -> Long = { 0L }): Event? {
-        val nowMs = now.toInstant().toEpochMilli()
-        val (a, at) = alarms.filter { it.on }
-            .map { it to (dueAt(it.slot).takeIf { d -> d > nowMs } ?: next(it, now).toInstant().toEpochMilli()) }
-            .minByOrNull { it.second } ?: return null
-        return Event(-1L - a.slot, if (a.named) "Alarm: ${a.name}" else a.name, at, at, allDay = false)
+        val (a, at) = nextRing(alarms, now, dueAt) ?: return null
+        return Event(eventId(a.slot), if (a.named) "Alarm: ${a.name}" else a.name, at, at, allDay = false)
     }
 
     /** [events] with the next alarm slotted in by time. */
@@ -262,6 +280,12 @@ object AlarmStore {
     fun setSnooze(c: Context, slot: Int, at: Long) {
         p(c).edit().putLong("snooze$slot", at).commit()
         changed(c)
+    }
+
+    /** The next time [slot] goes off, snoozed or regular, or 0 if neither is still to come. */
+    fun nextOff(c: Context, slot: Int): Long {
+        val now = System.currentTimeMillis()
+        return listOf(snoozeUntil(c, slot), nextDue(c, slot)).filter { it > now }.minOrNull() ?: 0L
     }
 
     /** How many times in a row this alarm has rung out without Stop or Snooze. */

@@ -23,6 +23,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.Alarm
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.Call
 import androidx.compose.material.icons.outlined.Check
@@ -67,7 +68,9 @@ import app.waynephone.data.UnreadStore
 import app.waynephone.TimeText
 import app.waynephone.Tile
 import app.waynephone.TileKind
+import app.waynephone.data.AlarmMath
 import app.waynephone.data.Event
+import app.waynephone.data.NextRing
 import app.waynephone.data.Unread
 import app.waynephone.data.Weather
 import app.waynephone.data.UnreadGroup
@@ -109,6 +112,8 @@ fun HomeScreen(
     settingsTag: String? = null,
     /** False when notification access is off: hide "No new messages" (the alert explains). */
     canSeeMessages: Boolean = true,
+    /** An alarm ringing within a few hours: a bar under the clock, unless an alert or a ringing alarm needs the spot. */
+    alarmSoon: NextRing? = null,
     /** The alarm or timer ringing right now: takes the alerts' place, and opens its Stop page. */
     ringing: String? = null,
     onRinging: () -> Unit = {},
@@ -117,6 +122,9 @@ fun HomeScreen(
 ) {
     val groups = remember(unread) { groupUnread(unread) }
     val zone = ZoneId.systemDefault()
+    val soon = alarmSoon.takeIf { ringing == null && alerts.isEmpty() }
+    // The bar says it already, so "Coming up" doesn't.
+    val events = if (soon == null) events else events?.filter { it.id != AlarmMath.eventId(soon.alarm.slot) }
     androidx.compose.foundation.layout.BoxWithConstraints(
         Modifier
             .fillMaxSize()
@@ -133,7 +141,11 @@ fun HomeScreen(
     // count the height this saves, so it goes to the tiles rather than to more people or events.
     val oneLineEvents = unread.size > 1
     val budget = maxHeight - 112.dp - 90.dp - TILE_ROW_RESERVE * 2 - 12.dp - 12.dp * 3 -
-        (if (hasEvent) (if (eventLines == 1) 50.dp else 98.dp) else 0.dp) - (if (ringing != null) RINGING_HEIGHT else alertHeight(alerts))
+        (if (hasEvent) (if (eventLines == 1) 50.dp else 98.dp) else 0.dp) - when {
+            ringing != null -> RINGING_HEIGHT
+            soon != null -> if (soon.alarm.named) 82.dp else 72.dp
+            else -> alertHeight(alerts)
+        }
     val maxRows = (budget / 74.dp).toInt().coerceIn(1, MAX_UNREAD)
     // Room left once the people are shown (no "See all" bar frees ~53 dp) goes to more events:
     // "Coming up" with 2 events costs ~88 dp more than one event, with 3 ~150.
@@ -148,11 +160,12 @@ fun HomeScreen(
         Clock(now, zone, weather, onClockTap, onWeatherTap, onDateHold, onPhoto = photo != null)
         if (ringing != null) RingingCard(ringing, onRinging)
         else if (alerts.isNotEmpty()) AlertLine(alerts, onAlertTap)
+        else if (soon != null) AlarmSoonLine(soon, zone, onClockTap)
         if (groups.isEmpty()) {
             if (canSeeMessages) AllCaughtUp()
             // Nothing new: the calendar gets the room instead.
-            // 3 events fit unless a warning (or the ringing card) takes their room: ~150 dp spare for the third.
-            val quietEvents = if ((alerts.isEmpty() && ringing == null) || budget >= 150.dp) 3 else 2
+            // 3 events fit unless a bar under the clock takes their room: ~150 dp spare for the third.
+            val quietEvents = if ((alerts.isEmpty() && ringing == null && soon == null) || budget >= 150.dp) 3 else 2
             if (!events.isNullOrEmpty()) ComingUp(now, zone, events.take(quietEvents), onEvent)
         } else {
             // As many people as fit (see maxRows), then "See all".
@@ -449,6 +462,20 @@ private fun RingingCard(title: String, onTap: () -> Unit) {
 /** Something Wayne or family should see to (a missed alarm, a lost permission). Settings go on their tile instead. */
 @Composable
 private fun AlertLine(alerts: List<String>, onTap: () -> Unit) {
+    // The most serious change in full (it may wrap), then "and 1 more" when there are others,
+    // rather than one joined line that gets cut off.
+    BarLine(Icons.Outlined.Info, alerts.first(), if (alerts.size > 1) "and ${alerts.size - 1} more" else null, onTap)
+}
+
+/** "Alarm at 8 PM" and its name. Just news, so an alarm clock rather than the alerts' (i). Opens the alarms. */
+@Composable
+private fun AlarmSoonLine(ring: NextRing, zone: ZoneId, onTap: () -> Unit) {
+    BarLine(Icons.Outlined.Alarm, "Alarm at ${TimeText.time(ring.at, zone)}", ring.alarm.name.takeIf { ring.alarm.named }, onTap)
+}
+
+/** The bar under the clock. */
+@Composable
+private fun BarLine(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, more: String?, onTap: () -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
@@ -458,15 +485,13 @@ private fun AlertLine(alerts: List<String>, onTap: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        // The most serious change in full (it may wrap), then "and 1 more" when there are others,
-        // rather than one joined line that gets cut off.
-        Icon(Icons.Outlined.Info, contentDescription = null, tint = Palette.Blue, modifier = Modifier.size(28.dp))
+        Icon(icon, contentDescription = null, tint = Palette.Blue, modifier = Modifier.size(28.dp))
         Column(Modifier.weight(1f)) {
             Text(
-                alerts.first(), color = Palette.Text, fontSize = 22.sp, fontWeight = FontWeight.Bold,
+                title, color = Palette.Text, fontSize = 22.sp, fontWeight = FontWeight.Bold,
                 lineHeight = 27.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
             )
-            if (alerts.size > 1) Text("and ${alerts.size - 1} more", color = Palette.Muted, fontSize = 20.sp, maxLines = 1)
+            if (more != null) Text(more, color = Palette.Muted, fontSize = 20.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = null, tint = Palette.Muted, modifier = Modifier.size(30.dp))
     }
