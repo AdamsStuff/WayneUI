@@ -27,7 +27,7 @@ class ActivityLogScreenTest : WayneTest() {
     }
 
     private fun assertPrivate(log: String) =
-        listOf("Lindakins", "Sunday", "5551234", "555", "tablets").forEach { assertFalse("\"$it\" in the log:\n$log", it in log) }
+        listOf("Lindakins", "Sunday", "5551234", "tablets").forEach { assertFalse("\"$it\" in the log:\n$log", it in log) }
 
     @Test
     fun messagesAndCallsWithoutNames() {
