@@ -111,6 +111,14 @@ class NavigationTest : WayneTest() {
             tap("Settings")
             see("Off. Tap to open ${AppLauncher.label(ctx, other)}")
             see(hasText("VPN") and hasClickAction(), what = "the VPN row")
+            pressBack()
+            assertHome()
+            // Family can take it off again.
+            tapDate()
+            tap("VPN")
+            tap("Remove")
+            see("No VPN row")
+            assertEquals("", Prefs.vpnApp(ctx))
         } finally {
             Prefs.setVpnApp(ctx, null)
         }
