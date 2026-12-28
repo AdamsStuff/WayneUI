@@ -3,6 +3,8 @@ package app.waynephone
 import android.media.AudioManager
 import android.provider.AlarmClock
 import android.provider.Settings
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
@@ -216,6 +218,38 @@ class NavigationTest : WayneTest() {
         see("Delete Morning tablets?")
         tap("Delete")
         see("No alarms set")
+    }
+
+    /** Six alarms fit on the page, and all stay in reach while a missed alarm takes some of the room. */
+    @Test
+    fun sixAlarmsAllInReach() {
+        fun onScreen(m: SemanticsMatcher) = compose.onAllNodes(m)[0].assertIsDisplayed()
+        val names = app.waynephone.data.AlarmMath.NAMES
+        allowAlarms()
+        instrumentation.runOnMainSync {
+            for (i in 0 until 5) app.waynephone.data.AlarmStore.save(ctx, app.waynephone.data.WayneAlarm(i, 7 + 3 * i, 30, names[i], app.waynephone.data.AlarmDays.EVERY_DAY, true))
+        }
+        tapClock()
+        for (n in names.take(5)) onScreen(hasText(n) and hasClickAction())
+        onScreen(hasText("Add alarm"))
+        // The sixth, and then there's no room for more.
+        tap("Add alarm")
+        tap("Save alarm")
+        see("Alarm saved")
+        see("7:30", timeoutMs = 8_000)
+        assertTrue(app.waynephone.data.AlarmStore.alarms(ctx).size == 6)
+        gone("Add alarm")
+        for (n in names.take(5)) onScreen(hasText(n) and hasClickAction())
+        instrumentation.runOnMainSync {
+            for (d in 0L..4L) app.waynephone.data.AlarmStore.addMissed(ctx, names[0], java.time.LocalDate.now().minusDays(d), "7:30 AM")
+        }
+        see("Missed alarms")
+        gone(names[4])
+        tap("More  ›")
+        onScreen(hasText(names[4]) and hasClickAction())
+        onScreen(hasText("Alarms") and hasClickAction())
+        tap("‹  Back")
+        see(names[1])
     }
 
     @Test
