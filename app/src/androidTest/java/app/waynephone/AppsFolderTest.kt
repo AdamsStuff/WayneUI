@@ -76,6 +76,7 @@ class AppsFolderTest : WayneTest() {
         val first = AppLauncher.label(ctx, apps.first())
         val last = AppLauncher.label(ctx, apps.last())
         instrumentation.runOnMainSync {
+            Prefs.saveUnreadApps(ctx, Prefs.unreadApps(ctx) + apps.last())
             Prefs.saveTiles(ctx, Prefs.tiles(ctx).map { if (it.id == "apps") it.copy(packages = apps) else it })
         }
         compose.activityRule.scenario.recreate()
