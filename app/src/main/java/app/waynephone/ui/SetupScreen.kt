@@ -486,7 +486,7 @@ fun SetupScreen(
         }
             }
             SetupPage.WARNINGS -> {
-        item { Text("A warning shows on home when one of these isn't as it should be.", color = Palette.Muted, fontSize = 15.sp) }
+        item { Text("A warning shows on home when one of these isn't as it should be: a yellow tag on the Settings tile, or a line under the clock for permissions.", color = Palette.Muted, fontSize = 15.sp) }
         Watch.entries.forEach { w ->
             item {
                 Row(

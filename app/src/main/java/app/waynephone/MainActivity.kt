@@ -327,6 +327,9 @@ private fun Root(homePresses: Int) {
         Box(Modifier.fillMaxSize().background(Palette.Ground)) {
             when (val s = screen) {
                 Screen.Home -> CompositionLocalProvider(LocalDensity provides wayneDensity) {
+                    // Settings that are off go on the Settings tile. Without one, they get a line like the rest.
+                    val hasSettingsTile = tiles.any { it.kind == TileKind.SETTINGS }
+                    val lines = if (hasSettingsTile) alerts.filter { it.opens != app.waynephone.data.AlertOpens.SETTINGS } else alerts
                     HomeScreen(
                         now = now,
                         weather = weather,
@@ -353,12 +356,13 @@ private fun Root(homePresses: Int) {
                         onWeatherTap = weatherApp?.let { pkg -> { AppLauncher.launch(context, pkg); Unit } },
                         onDateHold = { screen = Screen.Setup },
                         photo = photo,
-                        alerts = alerts.map { it.text },
+                        alerts = lines.map { it.text },
+                        settingsTag = if (hasSettingsTile) app.waynephone.data.settingsTag(alerts) else null,
                         ringing = ringing?.title,
                         onRinging = { AppLauncher.start(context, Intent(context, RingActivity::class.java)) },
                         onAlertTap = {
                             // Whatever the line he sees is about.
-                            when (alerts.firstOrNull()?.opens) {
+                            when (lines.firstOrNull()?.opens) {
                                 app.waynephone.data.AlertOpens.NEED -> needs.firstOrNull()?.let(fixNeed)
                                 app.waynephone.data.AlertOpens.CLOCK -> { screen = Screen.Clock }
                                 else -> { screen = Screen.Help }

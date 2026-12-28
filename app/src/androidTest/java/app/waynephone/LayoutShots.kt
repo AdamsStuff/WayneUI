@@ -73,15 +73,16 @@ class LayoutShots {
         Event(3, "Lunch with Bob", now + 50 * 3_600_000L, now + 51 * 3_600_000L, false),
     )
 
-    private fun home(events: List<Event>?, alerts: List<String> = emptyList(), people: List<Unread> = unread) = @androidx.compose.runtime.Composable {
-        HomeScreen(now, null, tiles, people, events, {}, {}, {}, {}, {}, null, {}, alerts)
+    private fun home(events: List<Event>?, alerts: List<String> = emptyList(), people: List<Unread> = unread, tag: String? = null) = @androidx.compose.runtime.Composable {
+        HomeScreen(now, null, tiles, people, events, {}, {}, {}, {}, {}, null, {}, alerts, settingsTag = tag)
     }
 
     @Test fun homeWithEvent() = shoot("home-event", home(events))
     @Test fun homeOnePerson() = shoot("home-1person", home(events, people = unread.take(1)))
     @Test fun homeTwoPeople() = shoot("home-2people", home(events, people = unread.take(2)))
     @Test fun homeNoEvent() = shoot("home-noevent", home(emptyList()))
-    @Test fun homeEventAlert() = shoot("home-event-alert", home(events, listOf("Wi-Fi is off")))
-    @Test fun homeTwoAlerts() = shoot("home-two-alerts", home(events, listOf("Airplane mode is on", "Ringer is on vibrate"), emptyList()))
+    @Test fun homeEventAlert() = shoot("home-event-alert", home(events, listOf("Alarms may not ring"), tag = "Messages silent"))
+    @Test fun homeTag() = shoot("home-tag", home(events, tag = "Ringer is off"))
+    @Test fun homeTwoAlerts() = shoot("home-two-alerts", home(events, listOf("Missed: Morning tablets, Fri 8 AM", "Alarms may not ring"), emptyList(), tag = "2 to check"))
     @Test fun allNew() = shoot("all-new") { AllNewScreen(now, unread) {} }
 }
