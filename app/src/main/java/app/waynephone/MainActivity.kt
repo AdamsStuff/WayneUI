@@ -69,6 +69,7 @@ class MainActivity : ComponentActivity() {
         app.waynephone.data.AlarmHealth.ensureChannel(this)
         app.waynephone.data.AlarmScheduler.scheduleAll(this)
         app.waynephone.data.UnreadStore.start(this)
+        app.waynephone.data.Updater.schedule(this)
         setContent { Root(homePresses.intValue) }
     }
 

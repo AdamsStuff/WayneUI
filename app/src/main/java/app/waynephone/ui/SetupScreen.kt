@@ -83,6 +83,7 @@ import app.waynephone.data.PhoneHelp
 import app.waynephone.data.HereLocation
 import app.waynephone.data.HomePhoto
 import app.waynephone.data.Place
+import app.waynephone.data.Updater
 import app.waynephone.data.WeatherRepo
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -175,6 +176,8 @@ fun SetupScreen(
         if (uri != null) scope.launch { photoFailed = !HomePhoto.set(context, uri) }
     }
 
+    var updateNote by remember { mutableStateOf<String?>(null) }
+    var checkingUpdate by remember { mutableStateOf(false) }
     var backupNote by rememberSaveable { mutableStateOf<String?>(null) }
     val saveFile = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         if (uri != null) backupNote = runCatching {
@@ -270,6 +273,17 @@ fun SetupScreen(
         item { MenuRow("Background photo", if (HomePhoto.image != null) "On" else "Off") { page = SetupPage.PHOTO } }
 
         item { MenuRow("Save or load setup", "For a reset or a new phone") { page = SetupPage.BACKUP } }
+
+        item {
+            val summary = remember(checks) {
+                when {
+                    !Updater.allowed(context) -> "Off"
+                    Updater.problem(context) != null -> "The last one didn't install"
+                    else -> "On: installs what family sends"
+                }
+            }
+            MenuRow("Updates", summary) { page = SetupPage.UPDATES }
+        }
 
         item { Section("If WayneUI stops working") }
         item {
@@ -575,6 +589,52 @@ fun SetupScreen(
         }
         if (photoFailed) item { Text("That photo couldn't be opened. Try another one.", color = Palette.Text, fontSize = 18.sp, fontWeight = FontWeight.Bold) }
             }
+            SetupPage.UPDATES -> {
+        item {
+            Text(
+                "Family can send a new version of WayneUI from GitHub. This phone looks about once an hour and installs it by itself " +
+                    "while the screen is off, never during a call or close to an alarm.",
+                color = Palette.Muted, fontSize = 15.sp,
+            )
+        }
+        item {
+            val on = remember(checks) { Updater.allowed(context) }
+            StatusRow(
+                "Install updates",
+                if (on) "On. Samsung's Auto Blocker has to stay off too (Settings, Security and privacy)."
+                else "Off. Turn on \"Allow from this source\" for WayneUI, and leave Samsung's Auto Blocker off (Settings, Security and privacy).",
+                on, "Allow",
+            ) { AppLauncher.start(context, Updater.allowSettings(context)) }
+        }
+        item {
+            val on = remember(checks) { Updater.allowed(context) }
+            Button(
+                enabled = on && !checkingUpdate,
+                onClick = {
+                    checkingUpdate = true
+                    updateNote = "Checking…"
+                    scope.launch {
+                        val outcome = withContext(Dispatchers.IO) { Updater.run(context.applicationContext, byHand = true) }
+                        updateNote = when (outcome) {
+                            Updater.Outcome.INSTALLING -> "Installing. WayneUI closes for a moment and comes back as the new version."
+                            Updater.Outcome.UP_TO_DATE -> "Up to date"
+                            Updater.Outcome.NOTHING_SENT -> "Nothing has been sent yet"
+                            Updater.Outcome.OFFLINE -> "Couldn't get the update. Check the internet and try again."
+                            else -> Updater.problem(context) ?: "That didn't work. Try again in a few minutes."
+                        }
+                        checkingUpdate = false
+                        checks++
+                    }
+                },
+                colors = ButtonDefaults.buttonColors(containerColor = Palette.Accent, contentColor = Palette.OnAccent),
+            ) { Text("Check now", fontWeight = FontWeight.Bold) }
+        }
+        updateNote?.let { item { Text(it, color = Palette.Text, fontSize = 18.sp, fontWeight = FontWeight.Bold) } }
+        item {
+            val problem = remember(checks) { Updater.problem(context) }
+            Text(listOfNotNull("This is version ${BuildConfig.VERSION_NAME}.", problem).joinToString(" "), color = Palette.Muted, fontSize = 15.sp)
+        }
+            }
             SetupPage.BACKUP -> {
         item {
             Text(
@@ -604,6 +664,7 @@ private enum class SetupPage(val title: String) {
     THEME("Theme"),
     PHOTO("Background photo"),
     BACKUP("Save or load setup"),
+    UPDATES("Updates"),
 }
 
 @Composable
