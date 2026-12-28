@@ -317,6 +317,7 @@ object AlarmScheduler {
             val a = alarms.firstOrNull { it.slot == slot }
             if (a == null) {
                 set(c, am, slot, null)
+                ActivityLog.alarmSet(c, slot, null)
                 continue
             }
             if (stillRinging(c, am, slot, nowMs)) continue
@@ -331,6 +332,7 @@ object AlarmScheduler {
                 AlarmMath.Due.MISSED -> {
                     AlarmStore.clearRing(c, slot)
                     // In the zone it was set in: the phone may have been off on a flight.
+                    ActivityLog.alarm(c, slot) { "MISSED: was due ${LogText.moment(waiting ?: nowMs)}, and more than an hour late when WayneUI could next look" }
                     val due = Instant.ofEpochMilli(waiting ?: nowMs).atZone(AlarmStore.nextZone(c, slot) ?: now.zone)
                     AlarmStore.addMissed(c, a.name, AlarmMath.dayOf(a, due), RingService.timeOf(a))
                 }
@@ -345,7 +347,9 @@ object AlarmScheduler {
                 else -> AlarmMath.nextOnce(a, now, AlarmStore.rangAt(c, slot), AlarmStore.rangZone(c, slot)).toInstant().toEpochMilli().also { AlarmStore.setNextDue(c, slot, it, now.zone) }
             }
             if (next == null) AlarmStore.setNextDue(c, slot, 0L, now.zone)
-            set(c, am, slot, listOfNotNull(AlarmStore.snoozeUntil(c, slot).takeIf { it > nowMs }, next).minOrNull())
+            val at = listOfNotNull(AlarmStore.snoozeUntil(c, slot).takeIf { it > nowMs }, next).minOrNull()
+            set(c, am, slot, at)
+            ActivityLog.alarmSet(c, slot, at)
         }
         if (!stillRinging(c, am, TIMER, nowMs)) {
             val end = AlarmStore.timerEnd(c)
@@ -354,9 +358,11 @@ object AlarmScheduler {
             if (missed) {
                 AlarmStore.clearTimer(c)
                 val due = waiting ?: nowMs
+                ActivityLog.alarm(c, TIMER) { "MISSED: was due ${LogText.moment(due)}" }
                 AlarmStore.addMissed(c, "Timer", Instant.ofEpochMilli(due).atZone(now.zone).toLocalDate(), TimeText.time(due, now.zone))
             }
             set(c, am, TIMER, waiting.takeUnless { missed })
+            ActivityLog.alarmSet(c, TIMER, waiting.takeUnless { missed })
         }
         TimerNotice.update(c)
     }
@@ -490,6 +496,7 @@ class AlarmReceiver : BroadcastReceiver() {
                 awake = c.getSystemService(PowerManager::class.java)
                     .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "WayneUI:ring-start").apply { acquire(30_000L) }
             }
+            ActivityLog.alarm(c, intent.getIntExtra(AlarmScheduler.EXTRA_SLOT, -1)) { "Android says it's time" }
             RingService.start(c, intent.getIntExtra(AlarmScheduler.EXTRA_SLOT, -1))
         }
     }
@@ -501,6 +508,7 @@ class AlarmRestore : BroadcastReceiver() {
         // Android resets each app's time zone on its own schedule, which can be after this arrives:
         // read the new one now, or the alarms would be worked out in the old zone.
         if (intent.action == Intent.ACTION_TIMEZONE_CHANGED) java.util.TimeZone.setDefault(null)
+        ActivityLog.system(c, intent.action)
         AlarmScheduler.scheduleAll(c)
         if (intent.action == Intent.ACTION_MY_PACKAGE_REPLACED) Updater.backHome(c)
     }

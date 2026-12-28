@@ -73,6 +73,15 @@ Android insists on one, the Updates page says so.
 Google's [developer verification](https://developer.android.com/developer-verification/guides/faq) will block updates
 from unregistered developers when it goes worldwide in 2027, so register `app.waynephone` and its signing key before then.
 
+## The activity log
+
+To find out why something was missed, hold the date for 5 seconds, tap **Share log**, then **Share the log**, and send
+yourself the file. It has two weeks of alarms (due, rang, stopped, missed), messages and calls (when each came up on home,
+when it left and why), crashes, restarts, updates, and changes to permissions, ringer, Do Not Disturb, Wi-Fi, mobile data
+and airplane mode. Names, numbers, message text and alarm names are left out ("WhatsApp, person 2"). Nothing is sent by
+itself, and the **Keep a log** switch there stops it and deletes it. It only knows what WayneUI saw: a notification that
+Android or WhatsApp never delivered isn't in it.
+
 ## Automated tests
 
 - `./gradlew :app:testDebugUnitTest`: quick logic tests, run before every APK build.

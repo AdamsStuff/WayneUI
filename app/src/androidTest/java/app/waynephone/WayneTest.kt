@@ -130,7 +130,9 @@ abstract class WayneTest(
         try {
             compose.waitUntil(timeoutMs) { exists(m) }
         } catch (e: Throwable) {
-            throw AssertionError("Expected to see \"$what\" on screen", e)
+            // What WayneUI itself noted: whether the listener was connected, say.
+            val log = runCatching { app.waynephone.data.ActivityLog.text(ctx).lines().takeLast(30).joinToString("\n") }.getOrNull()
+            throw AssertionError("Expected to see \"$what\" on screen. Log:\n$log", e)
         }
     }
 

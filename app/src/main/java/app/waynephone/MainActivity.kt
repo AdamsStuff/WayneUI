@@ -169,6 +169,11 @@ private fun Root(homePresses: Int) {
         allUnread.filter { (it.pkg in unreadApps || (it.voicemail && calls)) }
     }
 
+    LaunchedEffect(unread, notified) {
+        val known = notified.map { it.key }.toSet()
+        app.waynephone.data.ActivityLog.callLog(context, unread.filter { it.key.startsWith("calllog|") && it.key !in known })
+    }
+
     // Calendar: on every return to home and every 5 minutes.
     var resumes by remember { mutableIntStateOf(0) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { resumes++ }
@@ -264,6 +269,7 @@ private fun Root(homePresses: Int) {
                 alarmsMayNotRing = app.waynephone.data.AlarmHealth.problems(context).isNotEmpty(),
                 phone = PhoneHelp.read(context).alerts(watch),
             )
+            app.waynephone.data.ActivityLog.checkPhoneSometimes(context)
             delay(3_000)
         }
     }

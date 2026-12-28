@@ -85,6 +85,7 @@ class RingService : Service() {
          */
         fun screenShown(shown: Boolean) {
             screens = (screens + if (shown) 1 else -1).coerceAtLeast(0)
+            running?.let { s -> _ringing.value?.let { r -> ActivityLog.alarm(s, r.slot) { if (shown) "Stop page on screen" else "Stop page off screen, still ringing" } } }
             running?.alert()
         }
 
@@ -98,6 +99,8 @@ class RingService : Service() {
     private var tone: ToneGenerator? = null
     private var wakeLock: PowerManager.WakeLock? = null
     private var restoreVolume = -1
+    /** Which sound is playing, for the log. */
+    private var playing = ""
     private val ringOut = Runnable { unanswered() }
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -118,6 +121,7 @@ class RingService : Service() {
         when (action) {
             ACTION_STOP -> {
                 _ringing.value?.let {
+                    ActivityLog.alarm(this, it.slot) { "stopped" }
                     AlarmStore.setRound(this, it.slot, 0)
                     AlarmStore.ended(this, it.slot)
                 }
@@ -127,6 +131,7 @@ class RingService : Service() {
                 // The timer can't be snoozed: leave it ringing.
                 if (_ringing.value?.canSnooze == false) return
                 _ringing.value?.let {
+                    ActivityLog.alarm(this, it.slot) { "snoozed 10 minutes" }
                     AlarmStore.setRound(this, it.slot, 0)
                     AlarmStore.ended(this, it.slot, ringAgain = System.currentTimeMillis() + SNOOZE_MS)
                 }
@@ -149,6 +154,7 @@ class RingService : Service() {
             val n = current?.let { notification(it, urgent = false) }
                 ?: Notification.Builder(this, AlarmHealth.CHANNEL).setSmallIcon(android.R.drawable.ic_lock_idle_alarm).build()
             startForeground(NOTIFICATION, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
+            if (!checkUp) ActivityLog.alarm(this, slot) { "not rung: it was turned off or deleted" }
             if (checkUp) AlarmScheduler.scheduleAll(this) else if (current == null) finish()
             return
         }
@@ -180,6 +186,7 @@ class RingService : Service() {
         // holds taps again once it's on screen, which can be later than this.)
         app.waynephone.ui.TapGuard.hold(app.waynephone.ui.TapGuard.ALARM_MS)
         _ringing.value = r
+        val started = ringNote(r.slot)
         AlarmStore.began(this, r.slot)
         AlarmHealth.ensureChannel(this)
         startForeground(NOTIFICATION, notification(r, urgent = false), ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
@@ -188,11 +195,25 @@ class RingService : Service() {
             .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "WayneUI:ring").apply { acquire(RING_MS + 60_000L) }
         sound()
         buzz()
+        ActivityLog.alarm(this, r.slot) { "RINGING, $started, $playing" }
+        ActivityLog.checkPhone(this)
         handler.postDelayed(ringOut, RING_MS)
         // Phone in use (full-screen alerts then only show a banner): open the Stop page anyway
         // when Android allows it, e.g. with WayneUI on screen.
         runCatching { startActivity(Intent(this, RingActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
     }
+
+    /** How this ring came about, for the log. Read before [AlarmStore.began] clears it. */
+    private fun ringNote(slot: Int): String = runCatching {
+        val now = System.currentTimeMillis()
+        val due = listOf(AlarmStore.nextDue(this, slot), AlarmStore.snoozeUntil(this, slot), if (slot == AlarmScheduler.TIMER) AlarmStore.timerEnd(this) else 0L)
+            .filter { it in 1..now }.minOrNull()
+        when {
+            AlarmStore.ringStart(this, slot) != 0L -> "again, after something interrupted it"
+            due == null -> "due time not known"
+            else -> "due ${LogText.moment(due)} (${(now - due) / 1000} seconds ago), try ${AlarmStore.round(this, slot) + 1} of $ROUNDS"
+        }
+    }.getOrDefault("due time not known")
 
     private fun unanswered() {
         val r = _ringing.value ?: return finish()
@@ -207,6 +228,14 @@ class RingService : Service() {
             } else {
                 AlarmStore.setRound(this, r.slot, round)
                 again = System.currentTimeMillis() + REST_MS
+            }
+        }
+        val rest = again != 0L
+        ActivityLog.alarm(this, r.slot) {
+            when {
+                rest -> "nobody answered for 10 minutes; rings again in 5"
+                r.slot == AlarmScheduler.TIMER -> "nobody answered for 10 minutes"
+                else -> "MISSED: nobody answered any of its $ROUNDS tries"
             }
         }
         AlarmStore.ended(this, r.slot, ringAgain = again)
@@ -267,10 +296,13 @@ class RingService : Service() {
             Settings.System.DEFAULT_ALARM_ALERT_URI,
             RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE),
         )
-        for (uri in sounds) {
-            player = play(uri) ?: continue
+        val volume = runCatching { "alarm volume ${am.getStreamVolume(AudioManager.STREAM_ALARM)} of ${am.getStreamMaxVolume(AudioManager.STREAM_ALARM)}" }.getOrDefault("alarm volume not known")
+        sounds.forEachIndexed { i, uri ->
+            player = play(uri) ?: return@forEachIndexed
+            playing = "sound ${i + 1} of ${sounds.size} playing, $volume"
             return
         }
+        playing = "no alarm sound would play, so beeping, $volume"
         beep()
     }
 
@@ -333,6 +365,7 @@ class RingService : Service() {
 
     override fun onDestroy() {
         if (running === this) running = null
+        _ringing.value?.let { ActivityLog.alarm(this, it.slot) { "CUT OFF while ringing" } }
         quiet()
         _ringing.value = null
         runCatching { getSystemService(NotificationManager::class.java).cancel(ALERT) }

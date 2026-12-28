@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What "Share log" may hand to another app: only the copy made for it (data/ActivityLog.kt). -->
+<paths>
+    <cache-path name="log" path="shared-log/" />
+</paths>

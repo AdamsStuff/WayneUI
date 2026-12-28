@@ -160,6 +160,7 @@ object Updater {
                 val result = Intent(c, UpdateResult::class.java).setAction(ACTION_RESULT)
                     .putExtra(EXTRA_VERSION, version).putExtra(EXTRA_BY_HAND, byHand)
                 runCatching { installing(c).writeText(if (byHand) "hand" else "quiet") }
+                ActivityLog.addNow(c, "update", "Installing version 0.1.$version (${if (byHand) "Check now" else "by itself"})")
                 // Mutable: Android adds the outcome to it. It names our own receiver, so nobody else can get it.
                 val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
                 s.commit(PendingIntent.getBroadcast(c, id, result, flags).intentSender)
@@ -202,6 +203,7 @@ object Updater {
 
     internal fun failed(c: Context, version: Int, why: String) {
         android.util.Log.w("WayneUpdate", "Version $version didn't install: $why")
+        ActivityLog.add(c, "update") { "Version 0.1.$version didn't install: $why" }
         installing(c).delete()
         runCatching { note(c).writeText("$version\n${failures(c, version) + 1}\n$why") }
     }
@@ -237,6 +239,7 @@ class UpdateJob : JobService() {
         thread(name = "update") {
             val outcome = runCatching { Updater.run(applicationContext, byHand = false) }.getOrDefault(Updater.Outcome.FAILED)
             android.util.Log.i("WayneUpdate", "Hourly check: $outcome")
+            ActivityLog.updateCheck(applicationContext, outcome.name)
             // Phone in use or no answer: again in 10 minutes or so, not a whole hour.
             jobFinished(params, outcome == Updater.Outcome.NOT_NOW || outcome == Updater.Outcome.OFFLINE)
         }

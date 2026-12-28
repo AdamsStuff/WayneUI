@@ -76,6 +76,7 @@ class UnknownCallScreen : CallScreeningService() {
             val known = if (on && incoming && !number.isNullOrBlank()) UnknownCallers.inContacts(this, number) else null
             val calledLately = known == false && app.waynephone.Prefs.ringCalledLately(this) && UnknownCallers.calledBefore(number.orEmpty(), UnknownCallers.calledOut(this))
             if (UnknownCallers.sendToVoicemail(on, incoming, number, known, calledLately)) {
+                ActivityLog.add(this, "message") { "A call from a number not in Contacts was sent to voicemail" }
                 CallResponse.Builder()
                     .setDisallowCall(true)
                     .setRejectCall(true)

@@ -52,6 +52,7 @@
     </queries>
 
     <application
+        android:name=".WayneApp"
         android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
@@ -130,6 +131,17 @@
             android:name=".data.UpdateResult"
             android:exported="false"
             android:process=":update" />
+
+        <!-- Hands the log's file to the app picked in "Share log" (Home Screen Configuration). -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.files"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/shared_files" />
+        </provider>
 
         <!-- Reads new message and missed-call notifications so they can be shown on the home screen. -->
         <service
