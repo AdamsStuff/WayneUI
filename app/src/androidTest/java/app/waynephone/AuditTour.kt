@@ -267,9 +267,12 @@ class AuditTour : WayneTest() {
         stop("home-alerts") {
             Prefs.setWatch(ctx, setOf(Watch.WIFI, Watch.RINGER))
             shell("svc wifi disable")
+            Thread.sleep(2_000)
+            // Home reads the settings as it opens; the 3-second re-check doesn't run under a test clock.
+            compose.activityRule.scenario.recreate()
+            shot("home-one-setting-off")
             ctx.getSystemService(android.media.AudioManager::class.java).ringerMode = android.media.AudioManager.RINGER_MODE_VIBRATE
-            // The home warnings are re-checked every 3 seconds.
-            Thread.sleep(4_000)
+            compose.activityRule.scenario.recreate()
             shot("home-alerts")
             arrive(message("Gail", "Call me when you can", 2), missedCall("Mike Jennings", "5550100003", 25))
             Thread.sleep(1_000)

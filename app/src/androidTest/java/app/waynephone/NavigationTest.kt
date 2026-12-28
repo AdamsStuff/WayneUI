@@ -88,6 +88,31 @@ class NavigationTest : WayneTest() {
         assertHome()
     }
 
+    /** A setting that's off is named on the Settings tile, and the tag goes once it's fixed. */
+    @Test
+    fun settingsTileSaysWhatIsOff() {
+        val audio = ctx.getSystemService(android.media.AudioManager::class.java)
+        try {
+            Prefs.setWatch(ctx, setOf(app.waynephone.data.Watch.RINGER))
+            compose.activityRule.scenario.recreate()
+            assertHome()
+            audio.ringerMode = android.media.AudioManager.RINGER_MODE_VIBRATE
+            // Home looks again when it comes back.
+            tap("Settings")
+            see("Vibrate")
+            pressBack()
+            see(hasText("Vibrate only") and hasClickAction(), what = "the tag on the Settings tile")
+            tap("Vibrate only")
+            tap("Ringer")
+            see("Ring")
+            pressBack()
+            assertHome()
+            gone("Vibrate only")
+        } finally {
+            Prefs.setWatch(ctx, emptySet())
+        }
+    }
+
     @Test
     fun messagingFolder() {
         tap("Messaging")

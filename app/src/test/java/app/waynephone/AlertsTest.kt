@@ -11,6 +11,8 @@ import app.waynephone.data.alerts
 import app.waynephone.data.helperMayFlip
 import app.waynephone.data.homeAlerts
 import app.waynephone.data.raisedVolume
+import app.waynephone.data.settingsTag
+import app.waynephone.data.tagWords
 import app.waynephone.data.tooQuiet
 import app.waynephone.data.volumeLow
 import app.waynephone.data.volumeNeedsRaise
@@ -95,6 +97,24 @@ class AlertsTest {
         emptyList<String>(),
         fine.copy(wifiOn = false).alerts(all - Watch.WIFI),
     )
+
+    @Test fun settingsTagNamesOneAndCountsMore() {
+        fun tag(vararg phone: String) = settingsTag(homeAlerts(listOf("Morning tablets"), listOf(Need.CALLS), alarmsMayNotRing = true, phone = phone.toList()))
+        assertEquals(null, tag())
+        assertEquals("Ringer is off", tag("Ringer is off"))
+        assertEquals("2 to check", tag("Do Not Disturb is on", "Wi-Fi is off"))
+    }
+
+    @Test fun everySettingsTagFitsTheTile() {
+        val off = listOf(
+            fine.copy(airplaneOn = true), fine.copy(dndOn = true), fine.copy(wifiOn = false), fine.copy(mobileDataOn = false),
+            fine.copy(ringerOn = false, ringerMode = AudioManager.RINGER_MODE_VIBRATE),
+            fine.copy(ringerOn = false, ringerMode = AudioManager.RINGER_MODE_SILENT),
+            volumes(0, 0), volumes(2, 5), volumes(5, 0), volumes(5, 2),
+        ).map { tagWords(it.alerts(all).single()) }
+        assertEquals("a tag for each", off.size, off.distinct().size)
+        off.forEach { assertTrue(it, it.length <= 15) }
+    }
 
     @Test fun aMissedAlarmComesFirstOnHome() {
         val out = homeAlerts(listOf("Morning tablets, Fri 8 AM"), listOf(Need.CALLS), alarmsMayNotRing = true, phone = listOf("Wi-Fi is off"))

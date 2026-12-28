@@ -16,10 +16,12 @@ messages and missed calls shown front and center so they don't get lost in the n
   Yellow rows are problems; tapping fixes them, or opens Android's own switch where apps aren't
   allowed to (Wi-Fi, data, airplane mode). Also Restart (opens the power menu when the Quick Settings helper is on, otherwise shows the button steps) and Settings.
   Do Not Disturb shows as a yellow row when it's on. Wayne opens it from the Settings tile.
-- **Home alerts:** a line under the clock when something will make him miss calls or messages:
-  WayneUI lost notification access or another permission (tapping asks for it again), WhatsApp's or
-  another message app's own notifications are off, Do Not
-  Disturb, ringer, Wi-Fi, data or airplane mode, or an alarm problem. A missed alarm
+- **Settings tag:** when Do Not Disturb, the ringer or volume, Wi-Fi, data or airplane mode will make
+  him miss calls or messages, the Settings tile gets a yellow tag that names it ("Ringer is off"), or
+  counts them ("2 to check"). Quick Settings marks each one. With no Settings tile, it's a home alert instead.
+- **Home alerts:** a line under the clock when WayneUI lost notification access or another permission
+  (tapping asks for it again), WhatsApp's or another message app's own notifications are off, or there's
+  an alarm problem. A missed alarm
   comes first, and stays until he taps OK on the alarms page. Family picks which in
   Home Screen Configuration.
 - **Voicemail** shows with new messages and missed calls.

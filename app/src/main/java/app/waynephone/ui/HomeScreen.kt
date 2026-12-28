@@ -58,6 +58,7 @@ import app.waynephone.TileColor
 import app.waynephone.data.UnreadStore
 import app.waynephone.TimeText
 import app.waynephone.Tile
+import app.waynephone.TileKind
 import app.waynephone.data.Event
 import app.waynephone.data.Unread
 import app.waynephone.data.Weather
@@ -92,10 +93,12 @@ fun HomeScreen(
     onWeatherTap: (() -> Unit)?,
     /** Hidden: holding the date for 7 seconds opens Setup. */
     onDateHold: () -> Unit,
-    /** Watched settings that aren't as expected ("Wi-Fi is off"); empty hides the alert. */
+    /** Lines under the clock (a missed alarm, a lost permission); empty hides the alert. */
     alerts: List<String> = emptyList(),
-    /** Opens Quick Settings, where each one can be fixed. */
+    /** Opens whatever the first one is about. */
     onAlertTap: () -> Unit = {},
+    /** Yellow tag on the Settings tile when a watched setting is off ("Ringer is off", "2 to check"). */
+    settingsTag: String? = null,
     /** False when notification access is off: hide "No new messages" (the alert explains). */
     canSeeMessages: Boolean = true,
     /** The alarm or timer ringing right now: takes the alerts' place, and opens its Stop page. */
@@ -134,7 +137,7 @@ fun HomeScreen(
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Clock(now, zone, weather, onClockTap, onWeatherTap, onDateHold)
         if (ringing != null) RingingCard(ringing, onRinging)
-        else if (alerts.isNotEmpty()) SettingsAlert(alerts, onAlertTap)
+        else if (alerts.isNotEmpty()) AlertLine(alerts, onAlertTap)
         if (groups.isEmpty()) {
             if (canSeeMessages) AllCaughtUp()
             // Nothing new: the calendar gets the room instead.
@@ -148,7 +151,7 @@ fun HomeScreen(
             if (eventCount > 1) ComingUp(now, zone, events!!.take(eventCount), onEvent, oneLine = oneLineEvents)
             else if (eventCount == 1) NextEvent(now, zone, events!!.first(), onEvent, compact = oneLineEvents)
         }
-        TileGrid(tiles, unread, onTile, Modifier.weight(1f))
+        TileGrid(tiles, unread, settingsTag, onTile, Modifier.weight(1f))
     }
     }
 }
@@ -396,7 +399,7 @@ private fun appWord(pkg: String): String {
     }
 }
 
-/** Rough height of [SettingsAlert] for the home layout budget: one line ~70 dp, ~27 dp per extra line. */
+/** Rough height of [AlertLine] for the home layout budget: one line ~70 dp, ~27 dp per extra line. */
 private fun alertHeight(alerts: List<String>): Dp = when {
     alerts.isEmpty() -> 0.dp
     else -> 70.dp + (if (alerts.first().length > 21) 27.dp else 0.dp) + (if (alerts.size > 1) 26.dp else 0.dp)
@@ -420,9 +423,9 @@ private fun RingingCard(title: String, onTap: () -> Unit) {
     }
 }
 
-/** A gentle reminder that a setting has changed (ringer off, Wi-Fi off...). Tapping opens Quick Settings. */
+/** Something Wayne or family should see to (a missed alarm, a lost permission). Settings go on their tile instead. */
 @Composable
-private fun SettingsAlert(alerts: List<String>, onTap: () -> Unit) {
+private fun AlertLine(alerts: List<String>, onTap: () -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
@@ -433,7 +436,7 @@ private fun SettingsAlert(alerts: List<String>, onTap: () -> Unit) {
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         // The most serious change in full (it may wrap), then "and 1 more" when there are others,
-        // rather than one joined line that gets cut off. Quick Settings shows them all.
+        // rather than one joined line that gets cut off.
         Icon(Icons.Outlined.Info, contentDescription = null, tint = Palette.Blue, modifier = Modifier.size(28.dp))
         Column(Modifier.weight(1f)) {
             Text(
@@ -528,7 +531,7 @@ private fun TileLabel(text: String, color: androidx.compose.ui.graphics.Color, m
 }
 
 @Composable
-private fun TileGrid(tiles: List<Tile>, unread: List<Unread>, onTile: (Tile) -> Unit, modifier: Modifier) {
+private fun TileGrid(tiles: List<Tile>, unread: List<Unread>, settingsTag: String?, onTile: (Tile) -> Unit, modifier: Modifier) {
     // Rows of a fixed, generous height sitting at the bottom of the screen (easiest to reach);
     // the space above stays free on a quiet day.
     // With an odd number, the top row has the single tile (on the left), so the bottom
@@ -544,7 +547,7 @@ private fun TileGrid(tiles: List<Tile>, unread: List<Unread>, onTile: (Tile) -> 
                 row.forEach { t ->
                     // Voicemail (often posted by Android's phone service) counts on the Phone tile.
                     val badge = unread.count { it.pkg in t.packages || (it.voicemail && t.packages.any { p -> Defaults.isDialer(context, p) }) }
-                    TileButton(t, badge, onTile, Modifier.weight(1f))
+                    TileButton(t, badge, settingsTag.takeIf { t.kind == TileKind.SETTINGS }, onTile, Modifier.weight(1f))
                 }
                 if (row.size == 1) Spacer(Modifier.weight(1f))
             }
@@ -554,7 +557,7 @@ private fun TileGrid(tiles: List<Tile>, unread: List<Unread>, onTile: (Tile) -> 
 }
 
 @Composable
-private fun TileButton(t: Tile, badge: Int, onTile: (Tile) -> Unit, modifier: Modifier) {
+private fun TileButton(t: Tile, badge: Int, tag: String?, onTile: (Tile) -> Unit, modifier: Modifier) {
     val colors = Palette.tile(t.color)
     Box(
         modifier
@@ -567,7 +570,8 @@ private fun TileButton(t: Tile, badge: Int, onTile: (Tile) -> Unit, modifier: Mo
             val roomy = maxHeight >= 108.dp
             val iconSize = (maxHeight - 6.dp - 31.dp).coerceIn(26.dp, 46.dp)
             val short = maxHeight < 56.dp
-            if (short) {
+            if (tag != null) TaggedTile(t, tag, colors, tight = maxHeight < 68.dp)
+            else if (short) {
                 // Very busy home: small picture beside the name, one line.
                 // The count takes the picture's place, so it never covers the name.
                 Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
@@ -587,6 +591,35 @@ private fun TileButton(t: Tile, badge: Int, onTile: (Tile) -> Unit, modifier: Mo
             }
             if (badge > 0 && !short) Box(Modifier.align(Alignment.TopEnd)) { CountBadge(badge, if (roomy) 38.dp else 30.dp) }
         }
+    }
+}
+
+/** The Settings tile with a setting off: picture and name on one line, the yellow [tag] under it. */
+@Composable
+private fun TaggedTile(t: Tile, tag: String, colors: Palette.TileColors, tight: Boolean) {
+    // Hi-fi's orange tile is the accent color itself, so the tag flips to dark there.
+    val flip = colors.fill == Palette.Accent
+    Column(
+        Modifier.fillMaxSize(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(if (tight) 1.dp else 5.dp, Alignment.CenterVertically),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Icon(t.icon.vector(), contentDescription = null, tint = colors.ink, modifier = Modifier.size(if (tight) 24.dp else 30.dp))
+            Text(
+                t.label, color = colors.label, fontSize = if (tight) 22.sp else 26.sp, lineHeight = if (tight) 26.sp else 31.sp,
+                fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+        }
+        androidx.compose.foundation.text.BasicText(
+            tag,
+            Modifier
+                .background(if (flip) Palette.OnAccent else Palette.Accent, RoundedCornerShape(12.dp))
+                .padding(horizontal = 7.dp, vertical = if (tight) 2.dp else 4.dp),
+            style = TextStyle(color = if (flip) Palette.Accent else Palette.OnAccent, fontSize = 20.sp, fontWeight = FontWeight.Bold, lineHeight = 24.sp),
+            maxLines = 1, overflow = TextOverflow.Ellipsis,
+            autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(minFontSize = 17.sp, maxFontSize = 20.sp, stepSize = 1.sp),
+        )
     }
 }
 
