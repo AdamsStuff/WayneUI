@@ -6,6 +6,7 @@ import android.content.Intent
 import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -17,6 +18,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -56,6 +58,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -78,6 +81,7 @@ import app.waynephone.data.Favorite
 import app.waynephone.data.CalendarRepo
 import app.waynephone.data.PhoneHelp
 import app.waynephone.data.HereLocation
+import app.waynephone.data.HomePhoto
 import app.waynephone.data.Place
 import app.waynephone.data.WeatherRepo
 import kotlinx.coroutines.Dispatchers
@@ -161,6 +165,13 @@ fun SetupScreen(
     val pickFavorite = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
         val f = r.data?.data?.let { Calls.picked(context, it) }
         if (f != null && favorites.size < Calls.MAX_FAVORITES) onFavorites(favorites + f)
+    }
+
+    val scope = rememberCoroutineScope()
+    var photoFailed by rememberSaveable { mutableStateOf(false) }
+    // Android's own photo picker: needs no permission.
+    val pickPhoto = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) scope.launch { photoFailed = !HomePhoto.set(context, uri) }
     }
 
     var backupNote by rememberSaveable { mutableStateOf<String?>(null) }
@@ -255,6 +266,7 @@ fun SetupScreen(
             MenuRow("Weather", where) { page = SetupPage.WEATHER }
         }
         item { MenuRow("Theme", Palette.theme.label) { page = SetupPage.THEME } }
+        item { MenuRow("Background photo", if (HomePhoto.image != null) "On" else "Off") { page = SetupPage.PHOTO } }
 
         item { MenuRow("Save or load setup", "For a reset or a new phone") { page = SetupPage.BACKUP } }
 
@@ -529,11 +541,44 @@ fun SetupScreen(
             Choices(Theme.entries.map { it to it.label }, Palette.theme) { Palette.theme = it; Prefs.setTheme(context, it) }
         }
             }
+            SetupPage.PHOTO -> {
+        item {
+            Text(
+                "Shows behind home, darkened so the time and date stay easy to read. Tall photos fit best: only the middle of a wide one shows, " +
+                    "so crop it in Gallery first if needed.",
+                color = Palette.Muted, fontSize = 15.sp,
+            )
+        }
+        HomePhoto.image?.let { photo ->
+            item {
+                Box(
+                    Modifier
+                        .height(320.dp)
+                        .aspectRatio(photo.width.toFloat() / photo.height)
+                        .clip(RoundedCornerShape(14.dp))
+                        .photoGround(photo),
+                )
+            }
+        }
+        item {
+            Button(
+                onClick = {
+                    photoFailed = false
+                    runCatching { pickPhoto.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
+                },
+                colors = ButtonDefaults.buttonColors(containerColor = Palette.Accent, contentColor = Palette.OnAccent),
+            ) { Text(if (HomePhoto.image == null) "Choose a photo" else "Change photo", fontWeight = FontWeight.Bold) }
+        }
+        if (HomePhoto.image != null) item {
+            OutlinedButton(onClick = { photoFailed = false; HomePhoto.remove(context) }) { Text("Remove photo", color = Palette.Text, fontWeight = FontWeight.Bold) }
+        }
+        if (photoFailed) item { Text("That photo couldn't be opened. Try another one.", color = Palette.Text, fontSize = 18.sp, fontWeight = FontWeight.Bold) }
+            }
             SetupPage.BACKUP -> {
         item {
             Text(
                 "Saves the tiles, people to call, alarms and everything else in Settings to a file. Save it to Google Drive or send it to yourself: " +
-                    "a file left on this phone is lost in a reset. It has the names and numbers of the people to call, so keep it private.",
+                    "a file left on this phone is lost in a reset. It has the names and numbers of the people to call and the background photo, so keep it private.",
                 color = Palette.Muted, fontSize = 15.sp,
             )
         }
@@ -556,6 +601,7 @@ private enum class SetupPage(val title: String) {
     WARNINGS("Settings Warnings"),
     WEATHER("Weather"),
     THEME("Theme"),
+    PHOTO("Background photo"),
     BACKUP("Save or load setup"),
 }
 

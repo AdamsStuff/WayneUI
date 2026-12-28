@@ -308,9 +308,12 @@ private fun Root(homePresses: Int) {
         done?.let { UnreadStore.opened(context, it) }
     }
 
-    // Hi-fi's home is light gray, so the status and nav bar icons go dark there.
+    LaunchedEffect(Unit) { app.waynephone.data.HomePhoto.load(context) }
+    val photo = app.waynephone.data.HomePhoto.image
+
+    // Hi-fi's home is light gray, so the status and nav bar icons go dark there (a photo is always darkened).
     val view = androidx.compose.ui.platform.LocalView.current
-    val lightBars = Palette.theme == app.waynephone.ui.Theme.HIFI && screen == Screen.Home
+    val lightBars = Palette.theme == app.waynephone.ui.Theme.HIFI && screen == Screen.Home && photo == null
     androidx.compose.runtime.SideEffect {
         val window = (view.context as? android.app.Activity)?.window ?: return@SideEffect
         androidx.core.view.WindowCompat.getInsetsController(window, view).apply {
@@ -325,8 +328,8 @@ private fun Root(homePresses: Int) {
             when (val s = screen) {
                 Screen.Home -> CompositionLocalProvider(LocalDensity provides wayneDensity) {
                     // Settings that are off go on the Settings tile. Without one, they get a line like the rest.
-                    val onTile = tiles.any { it.kind == TileKind.SETTINGS }
-                    val lines = if (onTile) alerts.filter { it.opens != app.waynephone.data.AlertOpens.SETTINGS } else alerts
+                    val hasSettingsTile = tiles.any { it.kind == TileKind.SETTINGS }
+                    val lines = if (hasSettingsTile) alerts.filter { it.opens != app.waynephone.data.AlertOpens.SETTINGS } else alerts
                     HomeScreen(
                         now = now,
                         weather = weather,
@@ -352,8 +355,9 @@ private fun Root(homePresses: Int) {
                         onClockTap = { screen = Screen.Clock },
                         onWeatherTap = weatherApp?.let { pkg -> { AppLauncher.launch(context, pkg); Unit } },
                         onDateHold = { screen = Screen.Setup },
+                        photo = photo,
                         alerts = lines.map { it.text },
-                        settingsTag = if (onTile) app.waynephone.data.settingsTag(alerts) else null,
+                        settingsTag = if (hasSettingsTile) app.waynephone.data.settingsTag(alerts) else null,
                         ringing = ringing?.title,
                         onRinging = { AppLauncher.start(context, Intent(context, RingActivity::class.java)) },
                         onAlertTap = {

@@ -32,13 +32,21 @@ import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Voicemail
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.paint
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.painter.BitmapPainter
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.TextStyle
@@ -104,13 +112,15 @@ fun HomeScreen(
     /** The alarm or timer ringing right now: takes the alerts' place, and opens its Stop page. */
     ringing: String? = null,
     onRinging: () -> Unit = {},
+    /** The family's background photo, instead of the theme's background. */
+    photo: ImageBitmap? = null,
 ) {
     val groups = remember(unread) { groupUnread(unread) }
     val zone = ZoneId.systemDefault()
     androidx.compose.foundation.layout.BoxWithConstraints(
         Modifier
             .fillMaxSize()
-            .background(Palette.HomeGround)
+            .then(if (photo != null) Modifier.photoGround(photo) else Modifier.background(Palette.HomeGround))
             .systemBarsPadding()
             .padding(horizontal = 20.dp, vertical = 18.dp),
     ) {
@@ -135,7 +145,7 @@ fun HomeScreen(
         else -> 1
     }.coerceAtMost(events?.size ?: 0)
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Clock(now, zone, weather, onClockTap, onWeatherTap, onDateHold)
+        Clock(now, zone, weather, onClockTap, onWeatherTap, onDateHold, onPhoto = photo != null)
         if (ringing != null) RingingCard(ringing, onRinging)
         else if (alerts.isNotEmpty()) AlertLine(alerts, onAlertTap)
         if (groups.isEmpty()) {
@@ -156,8 +166,21 @@ fun HomeScreen(
     }
 }
 
+/** Darkens a photo enough for white words on even a white one; most at the top, behind the time and date. */
+private val photoShade = Brush.verticalGradient(0f to Color(0x99000000), 0.25f to Color(0x99000000), 0.45f to Color(0x59000000), 1f to Color(0x59000000))
+
+/** [photo] filling the whole space (its edges cut off if the shape differs), darkened. */
+internal fun Modifier.photoGround(photo: ImageBitmap): Modifier =
+    clipToBounds()
+        .paint(BitmapPainter(photo), sizeToIntrinsics = false, contentScale = ContentScale.Crop)
+        .background(photoShade)
+
 @Composable
-private fun Clock(now: Long, zone: ZoneId, weather: Weather?, onClockTap: () -> Unit, onWeatherTap: (() -> Unit)?, onDateHold: () -> Unit) {
+private fun Clock(now: Long, zone: ZoneId, weather: Weather?, onClockTap: () -> Unit, onWeatherTap: (() -> Unit)?, onDateHold: () -> Unit, onPhoto: Boolean) {
+    // On a photo: white in every theme, with a soft shadow, whatever the picture is.
+    val strong = if (onPhoto) Color.White else Palette.HomeText
+    val soft = if (onPhoto) Color.White else Palette.HomeSoft
+    val style = if (onPhoto) LocalTextStyle.current.copy(shadow = Shadow(Color.Black, blurRadius = 12f)) else LocalTextStyle.current
     Column(Modifier.fillMaxWidth().padding(horizontal = 2.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             // The time is a button: alarms and timer.
@@ -167,9 +190,9 @@ private fun Clock(now: Long, zone: ZoneId, weather: Weather?, onClockTap: () -> 
                     .bigTap(RoundedCornerShape(16.dp), Color.Transparent, pressed = Palette.Card) { onClockTap() }
                     .padding(horizontal = 4.dp),
             ) {
-                Text(TimeText.clock(now, zone), color = Palette.HomeText, fontSize = 64.sp, fontWeight = FontWeight.Bold, lineHeight = 66.sp, maxLines = 1, softWrap = false)
+                Text(TimeText.clock(now, zone), color = strong, style = style, fontSize = 64.sp, fontWeight = FontWeight.Bold, lineHeight = 66.sp, maxLines = 1, softWrap = false)
                 Text(
-                    TimeText.amPm(now, zone), color = Palette.HomeSoft, fontSize = 24.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false,
+                    TimeText.amPm(now, zone), color = soft, style = style, fontSize = 24.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false,
                     modifier = Modifier.padding(start = 8.dp, bottom = 8.dp),
                 )
             }
@@ -182,15 +205,15 @@ private fun Clock(now: Long, zone: ZoneId, weather: Weather?, onClockTap: () -> 
                 } else Modifier
                 Column(horizontalAlignment = Alignment.End, modifier = tap) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Icon(weather.sky.vector(), contentDescription = null, tint = Palette.HomeIcon, modifier = Modifier.size(34.dp))
-                        Text("${weather.temp}°", color = Palette.HomeText, fontSize = 36.sp, fontWeight = FontWeight.Bold, lineHeight = 40.sp, maxLines = 1, softWrap = false)
+                        Icon(weather.sky.vector(), contentDescription = null, tint = if (onPhoto) Color.White else Palette.HomeIcon, modifier = Modifier.size(34.dp))
+                        Text("${weather.temp}°", color = strong, style = style, fontSize = 36.sp, fontWeight = FontWeight.Bold, lineHeight = 40.sp, maxLines = 1, softWrap = false)
                     }
-                    Text(weather.words, color = Palette.HomeSoft, fontSize = 19.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(weather.words, color = soft, style = style, fontSize = 19.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }
         Text(
-            TimeText.date(now, zone), color = Palette.HomeSoft, fontSize = 26.sp, fontWeight = FontWeight.Bold,
+            TimeText.date(now, zone), color = soft, style = style, fontSize = 26.sp, fontWeight = FontWeight.Bold,
             modifier = Modifier
                 .longHold(SETUP_HOLD_MS, onDateHold)
                 .padding(horizontal = 4.dp),
