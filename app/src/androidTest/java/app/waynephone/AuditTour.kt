@@ -258,6 +258,13 @@ class AuditTour : WayneTest() {
             shot("clock-alarms")
             tap("Morning tablets")
             shot("clock-alarm-edit")
+            tap("Morning tablets")
+            Thread.sleep(1_500) // the keyboard sliding up
+            shot("clock-alarm-name")
+            pressHome()
+            tapClock()
+            tap("Add alarm")
+            shot("clock-alarm-new")
             pressBack()
             tapClock()
             tap("On")

@@ -98,6 +98,22 @@ class WayneAlarmsTest {
         assertEquals(listOf(dentist), AlarmMath.withNextAlarm(listOf(dentist), alarms.map { it.copy(on = false) }, now))
     }
 
+    @Test fun anyNameCanBeTyped() {
+        assertEquals("Water the plants", AlarmMath.savedName(" Water the plants "))
+        assertEquals("Alarm", AlarmMath.savedName("  "))
+        assertEquals(20, AlarmMath.typedName("x".repeat(50)).length)
+        assertEquals("x".repeat(19), AlarmMath.typedName("x".repeat(19) + "\uD83D\uDE00"))
+        // Pasted line breaks and the separator can't break how alarms are saved.
+        val odd = alarm(8, 0).copy(name = AlarmMath.savedName("Tea | 2\nscones\u2028"))
+        assertEquals("Tea | 2 scones", odd.name)
+        assertEquals(listOf(odd), AlarmMath.decode(AlarmMath.encode(listOf(odd))))
+    }
+
+    @Test fun anAlarmWithNoNameIsJustAlarmOnHome() {
+        val now = at(2026, 12, 7, 7, 0)
+        assertEquals("Alarm", AlarmMath.nextAsEvent(listOf(alarm(8, 0).copy(name = AlarmMath.NO_NAME)), now)!!.title)
+    }
+
     @Test fun aMissedAlarmKeepsItsDay() {
         val friday = java.time.LocalDate.of(2026, 12, 11)
         val line = AlarmMath.missedLine("Morning tablets", friday, "8 AM")

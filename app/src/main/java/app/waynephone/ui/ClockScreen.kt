@@ -20,6 +20,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Pause
@@ -29,6 +31,8 @@ import androidx.compose.material.icons.outlined.Alarm
 import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -41,11 +45,19 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -73,7 +85,7 @@ private enum class ClockTab { ALARMS, TIMER }
 /** What the Alarms tab is showing instead of the list. */
 private sealed interface AlarmStep {
     data class Edit(val alarm: WayneAlarm, val isNew: Boolean) : AlarmStep
-    data class PickName(val alarm: WayneAlarm, val isNew: Boolean) : AlarmStep
+    data class TypeName(val alarm: WayneAlarm, val isNew: Boolean) : AlarmStep
     data class ConfirmOff(val alarm: WayneAlarm) : AlarmStep
     data class ConfirmDelete(val alarm: WayneAlarm) : AlarmStep
     data class Saved(val alarm: WayneAlarm) : AlarmStep
@@ -124,26 +136,26 @@ fun ClockScreen(now: Long, onHome: () -> Unit = {}) {
         when (val s = step) {
             is AlarmStep.Edit -> AlarmEditor(
                 s.alarm, s.isNew, orange,
-                onName = { step = AlarmStep.PickName(it, s.isNew) },
+                onName = { step = AlarmStep.TypeName(it, s.isNew) },
                 onSave = { AlarmStore.save(context, it); step = AlarmStep.Saved(it) },
                 onDelete = { step = AlarmStep.ConfirmDelete(s.alarm) },
             )
-            is AlarmStep.PickName -> NamePicker(s.alarm.name, orange) { name -> step = AlarmStep.Edit(s.alarm.copy(name = name), s.isNew) }
+            is AlarmStep.TypeName -> NamePage(s.alarm, orange) { name -> step = AlarmStep.Edit(s.alarm.copy(name = name), s.isNew) }
             is AlarmStep.ConfirmOff -> Confirm(
-                "Turn off ${s.alarm.name}?", "It won't ring until it's turned on again.",
+                "Turn off ${nameOrThis(s.alarm)}?", "It won't ring until it's turned on again.",
                 yes = "Turn off", no = "Keep it on", orange,
                 onYes = { AlarmStore.save(context, s.alarm.copy(on = false)); step = null },
                 onNo = { step = null },
             )
             is AlarmStep.ConfirmDelete -> Confirm(
-                "Delete ${s.alarm.name}?", "${RingService.timeOf(s.alarm)}, ${s.alarm.days.label.lowercase()}. It won't ring again.",
+                "Delete ${nameOrThis(s.alarm)}?", "${RingService.timeOf(s.alarm)}, ${s.alarm.days.label.lowercase()}. It won't ring again.",
                 yes = "Delete", no = "Keep it", orange,
                 onYes = { AlarmStore.delete(context, s.alarm.slot); step = null },
                 onNo = { step = AlarmStep.Edit(s.alarm, isNew = false) },
             )
             is AlarmStep.Saved -> {
                 LaunchedEffect(s) { delay(2_500); step = null }
-                Done(Icons.Outlined.Alarm, orange.mark, "Alarm saved", "${s.alarm.name}\n${RingService.timeOf(s.alarm)}, ${s.alarm.days.label.lowercase()}")
+                Done(Icons.Outlined.Alarm, orange.mark, "Alarm saved", (if (s.alarm.named) "${s.alarm.name}\n" else "") + "${RingService.timeOf(s.alarm)}, ${s.alarm.days.label.lowercase()}")
             }
             null -> {
                 ClockHeader(now)
@@ -155,7 +167,7 @@ fun ClockScreen(now: Long, onHome: () -> Unit = {}) {
                             onSeen = { AlarmStore.clearMissed(context, it) },
                             onOpen = { step = AlarmStep.Edit(it, isNew = false) },
                             onToggle = { a -> if (a.on) step = AlarmStep.ConfirmOff(a) else AlarmStore.save(context, a.copy(on = true)) },
-                            onAdd = { slot -> step = AlarmStep.Edit(WayneAlarm(slot, 8, 0, AlarmMath.NAMES.first(), AlarmDays.EVERY_DAY, true), isNew = true) },
+                            onAdd = { slot -> step = AlarmStep.Edit(WayneAlarm(slot, 8, 0, AlarmMath.NO_NAME, AlarmDays.EVERY_DAY, true), isNew = true) },
                         )
                         ClockTab.TIMER -> TimerTab(teal, onHome)
                     }
@@ -222,7 +234,7 @@ private fun ColumnScope.AlarmsTab(
             else -> {
                 val at = AlarmMath.next(next, ZonedDateTime.now(zone))
                 val day = TimeText.day(at.toLocalDate(), ZonedDateTime.now(zone).toLocalDate()).let { if (it == "Today" || it == "Tomorrow") it.lowercase() else it }
-                "Next: ${next.name}, $day ${RingService.timeOf(next)}"
+                "Next: ${if (next.named) "${next.name}, " else ""}$day ${RingService.timeOf(next)}"
             }
         }
         Text(line, color = Palette.Soft, fontSize = 22.sp, fontWeight = FontWeight.Bold, lineHeight = 27.sp, modifier = Modifier.padding(horizontal = 6.dp))
@@ -281,7 +293,7 @@ private fun AlarmRow(a: WayneAlarm, orange: Palette.TileColors, short: Boolean, 
                 // Shorter rows, for more than three alarms: the days go beside the time.
                 if (short) Text(a.days.label, color = Palette.Muted, fontSize = 20.sp, maxLines = 1, modifier = Modifier.padding(start = 10.dp, bottom = 3.dp))
             }
-            Text(a.name, color = ink, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1, lineHeight = if (short) 26.sp else TextUnit.Unspecified)
+            Text(a.name, color = ink, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, lineHeight = if (short) 26.sp else TextUnit.Unspecified)
             if (!short) Text(a.days.label, color = Palette.Muted, fontSize = 20.sp)
         }
         val shape = RoundedCornerShape(16.dp)
@@ -330,8 +342,12 @@ private fun ColumnScope.AlarmEditor(
             .padding(horizontal = 18.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(a.name, color = Palette.Text, fontSize = 24.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-        Text("Change", color = orange.mark, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+        if (a.named) {
+            Text(a.name, color = Palette.Text, fontSize = 24.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            Text("Change", color = orange.mark, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+        } else {
+            Text("Add a name", color = orange.mark, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+        }
     }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         AlarmDays.entries.forEach { d -> Choice(d.label, a.days == d, orange, Modifier.weight(1f), small = true) { a = a.copy(days = d) } }
@@ -342,10 +358,36 @@ private fun ColumnScope.AlarmEditor(
 }
 
 @Composable
-private fun ColumnScope.NamePicker(current: String, orange: Palette.TileColors, onPick: (String) -> Unit) {
-    Title("Pick a name", Icons.Outlined.Alarm, orange.mark)
-    AlarmMath.NAMES.forEach { n -> Choice(n, n == current, orange, Modifier.fillMaxWidth()) { onPick(n) } }
+private fun NamePage(alarm: WayneAlarm, orange: Palette.TileColors, onDone: (String) -> Unit) {
+    // The old name starts out selected, so typing replaces it.
+    var typed by remember { mutableStateOf((if (alarm.named) alarm.name else "").let { TextFieldValue(it, TextRange(0, it.length)) }) }
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { focus.requestFocus() }
+    val done = { onDone(AlarmMath.savedName(typed.text)) }
+    // All at the top, clear of the keyboard.
+    Title("Alarm name", Icons.Outlined.Alarm, orange.mark)
+    OutlinedTextField(
+        value = typed,
+        onValueChange = { v ->
+            val name = AlarmMath.typedName(v.text)
+            typed = if (name == v.text) v else TextFieldValue(name, TextRange(minOf(v.selection.end, name.length)))
+        },
+        placeholder = { Text("Type a name", color = Palette.Muted, fontSize = 26.sp) },
+        singleLine = true,
+        textStyle = TextStyle(color = Palette.Text, fontSize = 26.sp, fontWeight = FontWeight.Bold),
+        shape = RoundedCornerShape(18.dp),
+        colors = OutlinedTextFieldDefaults.colors(
+            focusedBorderColor = orange.mark, unfocusedBorderColor = Palette.CardBorder, cursorColor = orange.mark,
+            focusedContainerColor = Palette.Card, unfocusedContainerColor = Palette.Card,
+        ),
+        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
+        keyboardActions = KeyboardActions(onDone = { done() }),
+        modifier = Modifier.fillMaxWidth().heightIn(min = 76.dp).focusRequester(focus),
+    )
+    BigButton("Done", orange.mark, orange.border, Palette.Bg) { done() }
 }
+
+private fun nameOrThis(a: WayneAlarm) = if (a.named) a.name else "this alarm"
 
 @Composable
 private fun ColumnScope.Confirm(

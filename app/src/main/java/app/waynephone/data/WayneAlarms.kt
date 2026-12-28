@@ -53,6 +53,7 @@ data class WayneAlarm(
     val on: Boolean,
 ) {
     val minuteOfDay get() = hour * 60 + minute
+    val named get() = name != AlarmMath.NO_NAME
 }
 
 object AlarmMath {
@@ -77,8 +78,21 @@ object AlarmMath {
         else -> Due.MISSED
     }
 
-    /** Names to pick from: no typing for Wayne. */
-    val NAMES = listOf("Morning tablets", "Midday tablets", "Evening tablets", "Bedtime tablets", "Wake up", "Alarm")
+    /** What an alarm is called until someone types a name for it. */
+    const val NO_NAME = "Alarm"
+
+    /** The longest name that fits an alarm's row on the Clock page. */
+    const val NAME_MAX = 20
+
+    /** A name as it's typed: one line (alarms are saved one per line), at most [NAME_MAX] long. */
+    fun typedName(s: String): String {
+        val cut = s.replace(Regex("[\\p{Cntrl}\\u2028\\u2029]"), " ").take(NAME_MAX)
+        // Not half an emoji.
+        return if (cut.lastOrNull()?.isHighSurrogate() == true) cut.dropLast(1) else cut
+    }
+
+    /** The name to save for what was typed: left empty, it's just [NO_NAME]. */
+    fun savedName(typed: String): String = typedName(typed).trim().ifEmpty { NO_NAME }
 
     /**
      * The next time [a] rings, strictly after [now]. A time skipped by the clocks going forward
@@ -128,7 +142,7 @@ object AlarmMath {
         val (a, at) = alarms.filter { it.on }
             .map { it to (dueAt(it.slot).takeIf { d -> d > nowMs } ?: next(it, now).toInstant().toEpochMilli()) }
             .minByOrNull { it.second } ?: return null
-        return Event(-1L - a.slot, "Alarm: ${a.name}", at, at, allDay = false)
+        return Event(-1L - a.slot, if (a.named) "Alarm: ${a.name}" else a.name, at, at, allDay = false)
     }
 
     /** [events] with the next alarm slotted in by time. */
