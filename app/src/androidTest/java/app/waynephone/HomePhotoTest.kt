@@ -30,7 +30,7 @@ class HomePhotoTest : WayneTest() {
     @Test
     fun choosingAndRemovingAPhoto() {
         assertHome()
-        holdDate()
+        tapDate()
         tap("Background photo")
 
         // Not a picture: says so, and home keeps its plain background.
@@ -54,7 +54,7 @@ class HomePhotoTest : WayneTest() {
         assertTrue(Backup.load(ctx, saved))
         assertEquals(kept, HomePhoto.bytes(ctx)?.toList())
 
-        holdDate()
+        tapDate()
         tap("Background photo")
         tap("Remove photo")
         see("Choose a photo")

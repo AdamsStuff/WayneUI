@@ -13,7 +13,7 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.espresso.intent.Intents.intending
@@ -23,7 +23,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.UiDevice
 import app.waynephone.data.Unread
 import app.waynephone.data.UnreadStore
-import app.waynephone.ui.SETUP_HOLD_MS
+import app.waynephone.ui.SETUP_TAPS
 import org.hamcrest.Matchers.not
 import org.junit.After
 import org.junit.Before
@@ -192,9 +192,11 @@ abstract class WayneTest(
     /** The time on home, which opens the alarms and timer page. */
     protected fun tapClock() = tap(hasText(TimeText.amPm(System.currentTimeMillis(), zone)) and hasClickAction(), what = "the clock")
 
-    /** The date on home, held for [ms] (5 seconds opens Home Screen Configuration). */
-    protected fun holdDate(ms: Long = SETUP_HOLD_MS + 500) {
-        compose.onAllNodes(hasText(todayText))[0].performTouchInput { longClick(durationMillis = ms) }
+    /** The date on home, [times] quick taps (5 open Home Screen Configuration). */
+    protected fun tapDate(times: Int = SETUP_TAPS) {
+        compose.onAllNodes(hasText(todayText))[0].performTouchInput {
+            repeat(times) { click(); advanceEventTime(100) }
+        }
         compose.waitForIdle()
     }
 

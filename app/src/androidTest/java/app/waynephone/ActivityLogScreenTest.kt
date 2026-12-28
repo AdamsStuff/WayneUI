@@ -59,7 +59,7 @@ class ActivityLogScreenTest : WayneTest() {
 
     private fun shareAndTurnOff() {
         assertHome()
-        holdDate()
+        tapDate()
         tap("Share log")
         tap("Share the log")
         compose.waitUntil(15_000) { runCatching { intended(hasAction(Intent.ACTION_CHOOSER)) }.isSuccess }

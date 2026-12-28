@@ -42,11 +42,12 @@ class NavigationTest : WayneTest() {
     }
 
     @Test
-    fun holdingTheDateOpensSetup() {
+    fun fiveTapsOnTheDateOpenSetup() {
         assertHome()
-        holdDate(3_000)
+        tapDate(4)
         assertHome()
-        holdDate()
+        Thread.sleep(app.waynephone.ui.SETUP_TAPS_MS)
+        tapDate()
         see("Done")
         // All the way down the page: Samsung's home screen can be brought back from here.
         tap("Open")

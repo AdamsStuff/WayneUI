@@ -20,13 +20,15 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
@@ -81,24 +83,33 @@ fun Modifier.bigTap(
 }
 
 /**
- * Hidden, for family only: keeping a finger down for [ms] buzzes and calls [onHold], without
- * waiting for the finger to lift. Letting go sooner does nothing. The finger may drift a little.
+ * Hidden, for family only: [times] taps within [withinMs] buzz and call [onTaps]. Fewer do nothing.
  */
-fun Modifier.longHold(ms: Long, onHold: () -> Unit): Modifier = composed {
+fun Modifier.secretTaps(times: Int, withinMs: Long, onTaps: () -> Unit): Modifier = composed {
     val view = LocalView.current
-    val action by rememberUpdatedState(onHold)
-    pointerInput(ms) {
-        awaitEachGesture {
-            awaitFirstDown()
-            val letGo = withTimeoutOrNull(ms) {
-                while (awaitPointerEvent().changes.any { it.pressed }) Unit
-                true
-            }
-            if (letGo == null) {
-                view.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
-                action()
-            }
+    val source = remember { MutableInteractionSource() }
+    var taps by remember { mutableStateOf(listOf<Long>()) }
+    clickable(interactionSource = source, indication = null) {
+        val t = android.os.SystemClock.uptimeMillis()
+        taps = (taps + t).filter { t - it < withinMs }
+        if (taps.size >= times) {
+            taps = emptyList()
+            view.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
+            onTaps()
         }
+    }
+}
+
+/** Drops a touch that began while taps were held, however late the finger lifts. */
+internal fun Modifier.ignoreEarlyTouch(): Modifier = pointerInput(Unit) {
+    awaitEachGesture {
+        val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+        if (TapGuard.covers(down.uptimeMillis)) down.consume()
+        do {
+            val event = awaitPointerEvent(PointerEventPass.Initial)
+            // Checked again: another alarm may have taken over the page under his finger.
+            if (TapGuard.covers(down.uptimeMillis)) event.changes.forEach { it.consume() }
+        } while (event.changes.any { it.pressed })
     }
 }
 

@@ -390,7 +390,7 @@ private fun Root(homePresses: Int) {
                         onEvent = { e -> if (e.id < 0) screen = Screen.Clock else AppLauncher.start(context, CalendarRepo.open(e)) },
                         onClockTap = { screen = Screen.Clock },
                         onWeatherTap = weatherApp?.let { pkg -> { AppLauncher.launch(context, pkg); Unit } },
-                        onDateHold = { screen = Screen.Setup },
+                        onDateTaps = { screen = Screen.Setup },
                         photo = photo,
                         alerts = lines.map { it.text },
                         settingsTag = if (hasSettingsTile) app.waynephone.data.settingsTag(alerts) else null,
