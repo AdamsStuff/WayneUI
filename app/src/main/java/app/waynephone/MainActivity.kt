@@ -416,12 +416,9 @@ private fun Root(homePresses: Int) {
                     BackHandler(enabled = holder != null) { screen = if (holder != null) Screen.Folder(holder.id) else Screen.Home }
                     if (tile == null) LaunchedEffect(Unit) { screen = Screen.Home }
                     else {
-                        // The Apps folder can be edited here, and so can every folder inside it.
-                        val onHome = tiles.firstOrNull { it.id == tile.id || listOf(it).holderOf(tile.id) != null }
-                        val canEdit = onHome != null && (onHome.id == "apps" || (onHome.icon == TileIcon.APPS && AppLauncher.ALL_APPS in onHome.packages))
                         FolderScreen(
                             tile, unread, onApp = openApp,
-                            onEdit = if (canEdit) ({ screen = Screen.EditFolder(tile.id) }) else null,
+                            onEdit = { screen = Screen.EditFolder(tile.id) },
                             page = folderPages.getOrPut(tile.id) { mutableIntStateOf(0) },
                         )
                     }
@@ -453,8 +450,8 @@ private fun Root(homePresses: Int) {
                     BackHandler(onBack = done)
                     app.waynephone.ui.RemoveAppsScreen(
                         apps = tiles.find(s.tileId)?.packages.orEmpty(),
-                        // Only the folder on home needs it: that's his way to every app.
-                        keepAllApps = tiles.holderOf(s.tileId) == null,
+                        // His way to every app: it stays in the last folder on home that has it.
+                        keepAllApps = tiles.holderOf(s.tileId) == null && tiles.none { it.id != s.tileId && AppLauncher.ALL_APPS in it.packages },
                         page = removePage,
                         onPick = { screen = Screen.ConfirmRemove(s.tileId, it) },
                         onDone = done,
