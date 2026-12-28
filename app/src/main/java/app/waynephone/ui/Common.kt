@@ -54,6 +54,8 @@ object TapGuard {
     internal fun later(until: Long, now: Long, ms: Long): Long = maxOf(until, now + ms)
     /** Whether a finger that went down at [downAt] (uptime) did so before the last hold was over. */
     fun covers(downAt: Long): Boolean = downAt < until
+    /** For the screen tests only: their made-up touches carry a clock that starts at 0, so [covers] would drop every one. */
+    internal fun clear() { until = 0L }
     fun leftMs(): Long = (until - android.os.SystemClock.uptimeMillis()).coerceAtLeast(0L)
 }
 

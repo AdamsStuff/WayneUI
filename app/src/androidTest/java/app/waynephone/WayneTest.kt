@@ -155,9 +155,15 @@ abstract class WayneTest(
         val node = compose.onAllNodes(m)[index]
         scrollIfNeeded(node)
         // Taps right after a page change are ignored on purpose (see TapGuard).
-        Thread.sleep(app.waynephone.ui.TapGuard.leftMs())
+        waitOutTapGuard()
         node.performClick()
         compose.waitForIdle()
+    }
+
+    /** Waits until taps count again, then clears the guard: test touches don't carry the phone's real time. */
+    protected fun waitOutTapGuard() {
+        Thread.sleep(app.waynephone.ui.TapGuard.leftMs())
+        app.waynephone.ui.TapGuard.clear()
     }
 
     /** The alarm's Stop page ignores taps for a moment once it's showing (see RingActivity). */
@@ -198,6 +204,7 @@ abstract class WayneTest(
             repeat(times) { click(); advanceEventTime(100) }
         }
         compose.waitForIdle()
+        waitOutTapGuard()
     }
 
     /** A bright made-up picture (sky, sun, hills; wide, like most photos) in the app's cache. */
