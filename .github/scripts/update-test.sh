@@ -23,6 +23,11 @@ python3 -m http.server 8123 --directory "$SERVE" > "$SERVE.log" 2>&1 &
 server=$!
 trap 'kill $server 2>/dev/null || true' EXIT
 
+# Answer the first-open questions ahead, so home is in front.
+for p in READ_CALENDAR ACCESS_COARSE_LOCATION READ_CALL_LOG CALL_PHONE READ_CONTACTS POST_NOTIFICATIONS; do
+  adb shell pm grant "$PKG" "android.permission.$p"
+done
+
 # "Allow from this source", and an alarm three hours from now.
 adb shell appops set "$PKG" REQUEST_INSTALL_PACKAGES allow
 adb shell am force-stop "$PKG"
@@ -31,7 +36,14 @@ hour=$(adb shell date -d "@$at" +%H | tr -d '\r')
 printf '%s\n' "<?xml version='1.0' encoding='utf-8' standalone='yes' ?>" \
   "<map><string name=\"list\">0|$((10#$hour))|0|EVERY_DAY|1|Update test</string></map>" > "$SERVE.xml"
 adb shell "run-as $PKG sh -c 'mkdir -p /data/user_de/0/$PKG/shared_prefs && cat > /data/user_de/0/$PKG/shared_prefs/alarms.xml'" < "$SERVE.xml"
-adb shell am start -n "$PKG/.MainActivity"
+# The phone's own home screen has run too: after the update it mustn't show instead of WayneUI.
+other=$(adb shell cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.HOME \
+  | tr -d '\r ' | grep / | grep -v -e "^$PKG/" -e "com.android.settings" | head -1 || true)
+[ -n "$other" ] || fail "no other home screen on this emulator to test against"
+echo "Other home screen: $other"
+adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.HOME -n "$other"
+sleep 3
+adb shell input keyevent KEYCODE_HOME
 sleep 5
 alarms() { adb shell dumpsys alarm | grep -c "$PKG.action.RING" || true; }
 [ "$(alarms)" -gt 0 ] || fail "the test alarm wasn't set, so this can't check that it survives"

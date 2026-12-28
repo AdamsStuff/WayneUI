@@ -6,6 +6,7 @@ import android.app.job.JobInfo
 import android.app.job.JobParameters
 import android.app.job.JobScheduler
 import android.app.job.JobService
+import android.app.role.RoleManager
 import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
@@ -16,6 +17,7 @@ import android.net.Uri
 import android.os.PowerManager
 import android.provider.Settings
 import app.waynephone.BuildConfig
+import app.waynephone.MainActivity
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
@@ -157,6 +159,7 @@ object Updater {
                 }
                 val result = Intent(c, UpdateResult::class.java).setAction(ACTION_RESULT)
                     .putExtra(EXTRA_VERSION, version).putExtra(EXTRA_BY_HAND, byHand)
+                runCatching { installing(c).writeText(if (byHand) "hand" else "quiet") }
                 // Mutable: Android adds the outcome to it. It names our own receiver, so nobody else can get it.
                 val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
                 s.commit(PendingIntent.getBroadcast(c, id, result, flags).intentSender)
@@ -166,6 +169,27 @@ object Updater {
             throw e
         }
     }
+
+    /**
+     * WayneUI has just been replaced. Android then shows whichever home screen ran last, which can be
+     * Samsung's, so put WayneUI back. Only after our own install (not one from a computer), and not over
+     * something Wayne has opened in the meantime. The Home app may open itself from the background.
+     */
+    fun backHome(c: Context) {
+        val how = runCatching { installing(c).readText() }.getOrNull() ?: return
+        installing(c).delete()
+        if (c.getSystemService(RoleManager::class.java)?.isRoleHeld(RoleManager.ROLE_HOME) != true) return
+        if (how != "hand" && c.getSystemService(PowerManager::class.java).isInteractive) return
+        runCatching {
+            c.startActivity(
+                Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+                    .setClass(c, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            )
+        }.onFailure { android.util.Log.w("WayneUpdate", "Couldn't bring home back", it) }
+    }
+
+    /** There while an install of ours is under way. */
+    private fun installing(c: Context) = File(c.filesDir, "update-installing.txt")
 
     // In a file, not Prefs: the hourly check has its own process, and those don't see each other's Prefs changes.
     private fun note(c: Context) = File(c.filesDir, "update-problem.txt")
@@ -178,6 +202,7 @@ object Updater {
 
     internal fun failed(c: Context, version: Int, why: String) {
         android.util.Log.w("WayneUpdate", "Version $version didn't install: $why")
+        installing(c).delete()
         runCatching { note(c).writeText("$version\n${failures(c, version) + 1}\n$why") }
     }
 

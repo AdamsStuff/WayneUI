@@ -502,5 +502,6 @@ class AlarmRestore : BroadcastReceiver() {
         // read the new one now, or the alarms would be worked out in the old zone.
         if (intent.action == Intent.ACTION_TIMEZONE_CHANGED) java.util.TimeZone.setDefault(null)
         AlarmScheduler.scheduleAll(c)
+        if (intent.action == Intent.ACTION_MY_PACKAGE_REPLACED) Updater.backHome(c)
     }
 }
