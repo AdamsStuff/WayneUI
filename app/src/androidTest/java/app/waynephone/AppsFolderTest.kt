@@ -39,10 +39,11 @@ class AppsFolderTest : WayneTest() {
             Prefs.tiles(ctx).first { it.id == "apps" }.packages,
         )
 
-        // Unticking All Apps doesn't take it away: it holds every other app, and Alarms.
+        // Add apps only adds: tapping one that's already in the folder doesn't take it out.
         tap("Edit")
         tap("Add apps")
         tap("All Apps")
+        tap("Settings")
         tap("Done")
         see("Edit")
         see("All Apps")

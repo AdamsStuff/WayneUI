@@ -445,10 +445,11 @@ private fun Root(homePresses: Int) {
                     app.waynephone.ui.AppPicker(
                         multi = true,
                         selected = tiles.firstOrNull { it.id == s.tileId }?.packages.orEmpty(),
+                        // Wayne can get here, so this only adds: a stray tap can't take out WhatsApp. Remove apps asks first.
+                        fixed = tiles.firstOrNull { it.id == s.tileId }?.packages.orEmpty(),
                         onDone = { picked ->
-                            // Wayne can get here, so All Apps can't be taken out (it holds Alarms too); family can, in Setup.
-                            // Everything else keeps the place it has (it may have been moved); new apps go last.
-                            changeApps(s.tileId) { had -> (had.filter { p -> p == AppLauncher.ALL_APPS || p in picked } + picked).distinct() }
+                            // Apps already here keep their places (they may have been moved); new ones go last.
+                            changeApps(s.tileId) { had -> (had + picked).distinct() }
                             back()
                         },
                         onCancel = back,

@@ -329,7 +329,7 @@ fun UnreadRow(now: Long, zone: ZoneId, g: UnreadGroup, onOpen: (Unread) -> Unit,
         // 3 people fit, Adam 2026-12-04) or under it (See all, where the name may wrap).
         val name = cleanName(u.from)
         val nameStyle = TextStyle(fontSize = 24.sp, lineHeight = 28.sp, fontWeight = FontWeight.Bold)
-        val timeStyle = TextStyle(fontSize = 18.sp)
+        val timeStyle = TextStyle(fontSize = 20.sp)
         val measurer = rememberTextMeasurer()
         androidx.compose.foundation.layout.BoxWithConstraints(Modifier.weight(1f)) {
             val badgeW = if (g.count > 1) 44.dp else 0.dp
