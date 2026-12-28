@@ -64,21 +64,25 @@ class NavigationTest : WayneTest() {
         intended(hasAction(Settings.Panel.ACTION_INTERNET_CONNECTIVITY))
         tap("Airplane mode")
         intended(hasAction(Settings.ACTION_AIRPLANE_MODE_SETTINGS))
-        // Ringer: Ring -> Vibrate -> Ring.
+        // Ringer without Do Not Disturb access: Ring -> Vibrate -> Ring.
         tap("Ringer")
         see("Vibrate")
         tap("Ringer")
         see("Ring")
-        // With Do Not Disturb access, Vibrate used to go on to Off: it must go straight to Ring too.
+        // With it: Ring -> Vibrate -> Silent -> Ring.
         val audio = ctx.getSystemService(android.media.AudioManager::class.java)
         shell("cmd notification allow_dnd ${ctx.packageName}")
         try {
             tap("Ringer")
             see("Vibrate")
             tap("Ringer")
+            see("Silent")
+            assertEquals(android.media.AudioManager.RINGER_MODE_SILENT, audio.ringerMode)
+            tap("Ringer")
             see("Ring")
             assertEquals(android.media.AudioManager.RINGER_MODE_NORMAL, audio.ringerMode)
         } finally {
+            normalRinger() // while it's still allowed to leave Silent
             shell("cmd notification disallow_dnd ${ctx.packageName}")
         }
         // Restart without the helper turned on: the side-button steps show.
@@ -90,6 +94,37 @@ class NavigationTest : WayneTest() {
         see("Quick Settings")
         pressBack()
         assertHome()
+    }
+
+    /** Silent from the Ringer tile is one problem on home, and Ring clears it. */
+    @Test
+    fun silentShowsAsOneThing() {
+        shell("cmd notification allow_dnd ${ctx.packageName}")
+        try {
+            Prefs.setWatch(ctx, setOf(app.waynephone.data.Watch.RINGER, app.waynephone.data.Watch.DND))
+            compose.activityRule.scenario.recreate()
+            assertHome()
+            tap("Settings")
+            tap("Ringer")
+            see("Vibrate")
+            tap("Ringer")
+            see("Silent")
+            // Android turns Do Not Disturb on with it: no second row or "2 to check".
+            gone("Do Not Disturb")
+            pressBack()
+            see(hasText("Ringer is off") and hasClickAction(), what = "the tag on the Settings tile")
+            tap("Ringer is off")
+            tap("Ringer")
+            see("Ring")
+            pressBack()
+            assertHome()
+            gone("Ringer is off")
+            gone("Do Not Disturb")
+        } finally {
+            normalRinger()
+            shell("cmd notification disallow_dnd ${ctx.packageName}")
+            Prefs.setWatch(ctx, emptySet())
+        }
     }
 
     /** A setting that's off is named on the Settings tile, and the tag goes once it's fixed. */
