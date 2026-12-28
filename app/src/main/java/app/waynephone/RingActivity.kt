@@ -8,8 +8,6 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -41,8 +39,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
@@ -56,6 +52,7 @@ import app.waynephone.data.RingService
 import app.waynephone.data.Ringing
 import app.waynephone.ui.Palette
 import app.waynephone.ui.TapGuard
+import app.waynephone.ui.ignoreEarlyTouch
 import app.waynephone.ui.bigTap
 import java.time.ZoneId
 import kotlinx.coroutines.delay
@@ -132,19 +129,6 @@ class RingActivity : ComponentActivity() {
     override fun onStop() {
         RingService.screenShown(false)
         super.onStop()
-    }
-}
-
-/** Drops a touch that began while taps were held, however late the finger lifts. */
-private fun Modifier.ignoreEarlyTouch(): Modifier = pointerInput(Unit) {
-    awaitEachGesture {
-        val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-        if (TapGuard.covers(down.uptimeMillis)) down.consume()
-        do {
-            val event = awaitPointerEvent(PointerEventPass.Initial)
-            // Checked again: another alarm may have taken over the page under his finger.
-            if (TapGuard.covers(down.uptimeMillis)) event.changes.forEach { it.consume() }
-        } while (event.changes.any { it.pressed })
     }
 }
 

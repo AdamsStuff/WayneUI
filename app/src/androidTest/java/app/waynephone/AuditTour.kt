@@ -247,7 +247,7 @@ class AuditTour : WayneTest() {
             arrive(message("Linda", "Are you coming on Sunday? Mom is making her lasagna", 4), missedCall("Mike Jennings", "5550100003", 25))
             shot("home-photo-new")
             arrive()
-            holdDate()
+            tapDate()
             see("Done")
             tap("Background photo")
             shot("setup-photo")
@@ -345,12 +345,12 @@ class AuditTour : WayneTest() {
         }
         stop("setup") {
             assertHome()
-            holdDate()
+            tapDate()
             see("Done")
             shotsWhileScrolling("setup")
         }
         stop("setup-home-tiles") {
-            holdDate()
+            tapDate()
             see("Done")
             tap("Home tiles")
             shot("setup-home-tiles")

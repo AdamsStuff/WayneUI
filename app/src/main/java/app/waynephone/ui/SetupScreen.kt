@@ -94,7 +94,7 @@ import java.util.UUID
 
 /**
  * Settings (Home Screen Configuration): a short menu whose rows open pages for what each tile opens, folders, which apps count as "new", weather
- * and the calendar. Sized for normal eyes; opened by holding the date for 5 seconds.
+ * and the calendar. Sized for normal eyes; opened by tapping the date 5 times.
  */
 @Composable
 fun SetupScreen(
@@ -210,7 +210,8 @@ fun SetupScreen(
     val hasCalls = remember(checks) { Calls.canReadLog(context) && Calls.canCall(context) }
 
     LazyColumn(
-        Modifier.fillMaxSize().background(Palette.Ground).systemBarsPadding(),
+        // An extra tap on the date must not press a row here.
+        Modifier.fillMaxSize().background(Palette.Ground).systemBarsPadding().ignoreEarlyTouch(),
         contentPadding = androidx.compose.foundation.layout.PaddingValues(18.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
@@ -220,7 +221,7 @@ fun SetupScreen(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("Settings", color = Palette.Text, fontSize = 28.sp, fontWeight = FontWeight.Bold)
-                    Text("For family. Opened by holding the date for 5 seconds.", color = Palette.Muted, fontSize = 15.sp)
+                    Text("For family. Opened by tapping the date 5 times.", color = Palette.Muted, fontSize = 15.sp)
                 }
                 Button(onClick = onDone, colors = ButtonDefaults.buttonColors(containerColor = Palette.Accent, contentColor = Palette.OnAccent)) {
                     Text("Done", fontSize = 18.sp, fontWeight = FontWeight.Bold)

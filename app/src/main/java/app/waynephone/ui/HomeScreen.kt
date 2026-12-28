@@ -83,8 +83,9 @@ private val Round16 = RoundedCornerShape(16.dp)
 /** People listed on home before the "See all" button. */
 private const val MAX_UNREAD = 3
 
-/** How long family holds the date to open Setup. Long, so Wayne never lands there by accident. */
-const val SETUP_HOLD_MS = 5_000L
+/** Quick taps on the date that open Setup, and the time they must fit in. */
+const val SETUP_TAPS = 5
+const val SETUP_TAPS_MS = 4_000L
 
 @Composable
 fun HomeScreen(
@@ -102,8 +103,8 @@ fun HomeScreen(
     /** Opens the alarms and timer page. */
     onClockTap: () -> Unit,
     onWeatherTap: (() -> Unit)?,
-    /** Hidden: holding the date for 5 seconds opens Setup. */
-    onDateHold: () -> Unit,
+    /** Hidden: 5 quick taps on the date open Setup. */
+    onDateTaps: () -> Unit,
     /** Lines under the clock (a missed alarm, a lost permission); empty hides the alert. */
     alerts: List<String> = emptyList(),
     /** Opens whatever the first one is about. */
@@ -157,7 +158,7 @@ fun HomeScreen(
         else -> 1
     }.coerceAtMost(events?.size ?: 0)
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Clock(now, zone, weather, onClockTap, onWeatherTap, onDateHold, onPhoto = photo != null)
+        Clock(now, zone, weather, onClockTap, onWeatherTap, onDateTaps, onPhoto = photo != null)
         if (ringing != null) RingingCard(ringing, onRinging)
         else if (alerts.isNotEmpty()) AlertLine(alerts, onAlertTap)
         else if (soon != null) AlarmSoonLine(soon, zone, onClockTap)
@@ -189,7 +190,7 @@ internal fun Modifier.photoGround(photo: ImageBitmap): Modifier =
         .background(photoShade)
 
 @Composable
-private fun Clock(now: Long, zone: ZoneId, weather: Weather?, onClockTap: () -> Unit, onWeatherTap: (() -> Unit)?, onDateHold: () -> Unit, onPhoto: Boolean) {
+private fun Clock(now: Long, zone: ZoneId, weather: Weather?, onClockTap: () -> Unit, onWeatherTap: (() -> Unit)?, onDateTaps: () -> Unit, onPhoto: Boolean) {
     // On a photo: white in every theme, with a soft shadow, whatever the picture is.
     val strong = if (onPhoto) Color.White else Palette.HomeText
     val soft = if (onPhoto) Color.White else Palette.HomeSoft
@@ -228,7 +229,7 @@ private fun Clock(now: Long, zone: ZoneId, weather: Weather?, onClockTap: () -> 
         Text(
             TimeText.date(now, zone), color = soft, style = style, fontSize = 26.sp, fontWeight = FontWeight.Bold,
             modifier = Modifier
-                .longHold(SETUP_HOLD_MS, onDateHold)
+                .secretTaps(SETUP_TAPS, SETUP_TAPS_MS, onDateTaps)
                 .padding(horizontal = 4.dp),
         )
     }
