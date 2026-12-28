@@ -16,6 +16,7 @@ import app.waynephone.MainActivity
 import app.waynephone.TimeText
 import java.time.DayOfWeek
 import java.time.LocalDate
+import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.Instant
 import java.time.ZoneId
@@ -43,7 +44,10 @@ enum class AlarmDays(val label: String) {
     }
 }
 
-/** One of Wayne's alarms. [slot] is 0 until [AlarmMath.MAX]. */
+/**
+ * One of Wayne's alarms. [slot] is 0 until [AlarmMath.MAX]. One that repeats through the day rings [rings] times,
+ * [every] hours apart, starting at [hour]:[minute] (it may run past midnight); it's switched on and off as one.
+ */
 data class WayneAlarm(
     val slot: Int,
     val hour: Int,
@@ -51,7 +55,11 @@ data class WayneAlarm(
     val name: String,
     val days: AlarmDays,
     val on: Boolean,
+    /** Hours between rings, or 0 to ring once a day. */
+    val every: Int = 0,
+    val rings: Int = 1,
 ) {
+    val repeats get() = every > 0
     val minuteOfDay get() = hour * 60 + minute
     val named get() = name != AlarmMath.NO_NAME
 }
@@ -97,47 +105,81 @@ object AlarmMath {
     /** The name to save for what was typed: left empty, it's just [NO_NAME]. */
     fun savedName(typed: String): String = typedName(typed).trim().ifEmpty { NO_NAME }
 
+    /** The most hours apart a repeating alarm can ring: twice a day. */
+    const val EVERY_MAX = 12
+
+    /** The most rings a day at [every] hours apart: the last comes before the next day's first. */
+    fun maxRings(every: Int): Int = (24 + every - 1) / every
+
+    /** [a] ringing every [every] hours for as much of [span] hours as that fills; [every] 0 for once a day. */
+    fun repeating(a: WayneAlarm, every: Int, span: Int): WayneAlarm =
+        if (every == 0) a.copy(every = 0, rings = 1)
+        else a.copy(every = every, rings = (span / every + 1).coerceIn(2, maxRings(every)))
+
+    /** The times [a] rings for the day starting on [day], in order. The later ones can be past midnight. */
+    fun ringsOn(a: WayneAlarm, day: LocalDate): List<LocalDateTime> =
+        (0 until a.rings).map { day.atTime(a.hour, a.minute).plusHours(1L * a.every * it) }
+
+    /** "8 AM to 8 PM" for a repeating alarm, "8 AM and 8 PM" for just two rings, or "day and night" when it never rests. */
+    fun hours(a: WayneAlarm): String {
+        val times = ringsOn(a, LocalDate.EPOCH).map { TimeText.time(it.toLocalTime()) }
+        return when {
+            a.rings == 2 -> "${times[0]} and ${times[1]}"
+            a.rings == maxRings(a.every) -> "day and night"
+            else -> "${times.first()} to ${times.last()}"
+        }
+    }
+
+    fun everyText(a: WayneAlarm): String = if (a.every == 1) "Every hour" else "Every ${a.every} hours"
+
+    /** When [a] rings, in words: "8 AM, every day", "Every 4 hours, 8 AM to 8 PM, every day". */
+    fun summary(a: WayneAlarm): String =
+        (if (a.repeats) "${everyText(a)}, ${hours(a)}" else TimeText.time(LocalTime.of(a.hour, a.minute))) + ", ${a.days.label.lowercase()}"
+
     /**
      * The next time [a] rings, strictly after [now]. A time skipped by the clocks going forward
      * rings at the first moment after the gap; a time that happens twice rings the first time.
      */
     fun next(a: WayneAlarm, now: ZonedDateTime): ZonedDateTime {
-        var d = now.toLocalDate()
-        repeat(9) {
+        // From yesterday, whose last rings can come after midnight.
+        var d = now.toLocalDate().minusDays(1)
+        repeat(10) {
             if (a.days.has(d.dayOfWeek)) {
-                val t = ZonedDateTime.of(d, LocalTime.of(a.hour, a.minute), now.zone)
-                if (t.isAfter(now)) return t
+                ringsOn(a, d).map { it.atZone(now.zone) }.firstOrNull { it.isAfter(now) }?.let { return it }
             }
             d = d.plusDays(1)
         }
         error("no day found")
     }
 
+    /** Every time [a] should have rung after [from], up to and including [now]. */
+    fun passed(a: WayneAlarm, from: ZonedDateTime, now: ZonedDateTime): List<ZonedDateTime> =
+        generateSequence(next(a, from.withZoneSameInstant(now.zone))) { next(a, it) }.takeWhile { !it.isAfter(now) }.toList()
+
     /**
-     * Whether flying east jumped the clock past the ring of [a] that was set for [at] in [zone]: that day's
+     * Whether flying east jumped the clock past the ring that was set for [at] in [zone]: that day's
      * time has gone by here, though the moment itself is still to come. (Flying west, the time is still ahead.)
      */
-    fun jumpedOver(a: WayneAlarm, at: Long, zone: ZoneId, now: ZonedDateTime): Boolean {
+    fun jumpedOver(at: Long, zone: ZoneId, now: ZonedDateTime): Boolean {
         val set = Instant.ofEpochMilli(at)
         if (zone == now.zone || !set.isAfter(now.toInstant())) return false
-        return !ZonedDateTime.of(set.atZone(zone).toLocalDate(), LocalTime.of(a.hour, a.minute), now.zone).isAfter(now)
+        return !set.atZone(zone).toLocalDateTime().atZone(now.zone).isAfter(now)
     }
 
     /**
      * [next], but not a second time on a day [a] already rang, when flying west put its time ahead again.
      * [rangAt] is when it last rang (0 = never), in [rangZone]. Over the date line the same date can be most of
-     * a day later, so from 12 hours on it rings. Only after a zone change: a corrected clock mustn't cost a ring.
+     * a day later, so from 12 hours on it rings. A repeating alarm only skips one that's less than half its hours
+     * after the last. Only after a zone change: a corrected clock mustn't cost a ring.
      */
     fun nextOnce(a: WayneAlarm, now: ZonedDateTime, rangAt: Long, rangZone: ZoneId?): ZonedDateTime {
         val t = next(a, now)
         if (rangAt == 0L || rangZone == null || rangZone == now.zone) return t
+        if (a.repeats) return if (t.toInstant().toEpochMilli() - rangAt < a.every * 30 * 60_000L) next(a, t) else t
         val rang = Instant.ofEpochMilli(rangAt).atZone(rangZone)
         val again = rang.toLocalDate() == t.toLocalDate() && t.toInstant().toEpochMilli() - rangAt < 12 * 60 * 60_000L
         return if (again) next(a, t) else t
     }
-
-    /** How close a ring has to be for the "Alarm at 8 PM" bar on home. */
-    const val SOON_MS = 4 * 60 * 60_000L
 
     /** The next alarm to ring, or null when none is on. [dueAt] is when a slot's ring is set for with Android, or 0. */
     fun nextRing(alarms: List<WayneAlarm>, now: ZonedDateTime, dueAt: (Int) -> Long = { 0L }): NextRing? {
@@ -147,29 +189,24 @@ object AlarmMath {
             .minByOrNull { it.at }
     }
 
-    /** [nextRing] when it's at most [SOON_MS] away, else null. */
-    fun ringSoon(alarms: List<WayneAlarm>, now: ZonedDateTime, dueAt: (Int) -> Long = { 0L }): NextRing? =
-        nextRing(alarms, now, dueAt)?.takeIf { it.at - now.toInstant().toEpochMilli() <= SOON_MS }
-
-    /** The [Event.id] of slot [slot]'s alarm in "Coming up": negative, so a tap can tell it from a real event. */
-    fun eventId(slot: Int): Long = -1L - slot
-
     /**
-     * The next alarm to ring as a calendar entry for "Coming up" on home ("Alarm: Morning tablets"),
-     * or null when none is on. [dueAt] as in [nextRing]; the id is [eventId].
+     * The alarms the bar on home turns back on: the ones it turned off ([resume], their slots), or all of
+     * them when they were turned off one by one.
      */
-    fun nextAsEvent(alarms: List<WayneAlarm>, now: ZonedDateTime, dueAt: (Int) -> Long = { 0L }): Event? {
-        val (a, at) = nextRing(alarms, now, dueAt) ?: return null
-        return Event(eventId(a.slot), if (a.named) "Alarm: ${a.name}" else a.name, at, at, allDay = false)
+    fun toTurnOn(alarms: List<WayneAlarm>, resume: Set<Int>): List<WayneAlarm> =
+        alarms.filter { it.slot in resume }.ifEmpty { alarms }
+
+    /** The ring of [a] that went off or was due at [at], or that a snooze then came from: the last one by then. */
+    private fun ringAt(a: WayneAlarm, at: ZonedDateTime): LocalDateTime {
+        val local = at.toLocalDateTime()
+        return (ringsOn(a, local.toLocalDate().minusDays(1)) + ringsOn(a, local.toLocalDate())).last { !it.isAfter(local) }
     }
 
-    /** [events] with the next alarm slotted in by time. */
-    fun withNextAlarm(events: List<Event>, alarms: List<WayneAlarm>, now: ZonedDateTime, dueAt: (Int) -> Long = { 0L }): List<Event> =
-        (events + listOfNotNull(nextAsEvent(alarms, now, dueAt))).sortedBy { it.begin }
-
     /** The day [a]'s ring belongs to, going by the moment it rang or was due: a snooze can run past midnight. */
-    fun dayOf(a: WayneAlarm, at: ZonedDateTime): LocalDate =
-        if (at.toLocalTime() < LocalTime.of(a.hour, a.minute)) at.toLocalDate().minusDays(1) else at.toLocalDate()
+    fun dayOf(a: WayneAlarm, at: ZonedDateTime): LocalDate = ringAt(a, at).toLocalDate()
+
+    /** The time of that ring, "8 AM". */
+    fun timeOf(a: WayneAlarm, at: ZonedDateTime): String = TimeText.time(ringAt(a, at).toLocalTime())
 
     /** A missed alarm as saved. It keeps its date, as it stays until Wayne taps OK. */
     fun missedLine(name: String, day: LocalDate, time: String): String = "$day|$time|$name"
@@ -187,13 +224,21 @@ object AlarmMath {
     /** The first slot not in use, or null when all are. */
     fun freeSlot(alarms: List<WayneAlarm>): Int? = (0 until MAX).firstOrNull { s -> alarms.none { it.slot == s } }
 
-    fun encode(alarms: List<WayneAlarm>): String =
-        alarms.joinToString("\n") { "${it.slot}|${it.hour}|${it.minute}|${it.days.name}|${if (it.on) 1 else 0}|${it.name}" }
+    /** One line each. A repeating one adds its hours and rings to the days ("EVERY_DAY+4x4"), so older lines load as they were. */
+    fun encode(alarms: List<WayneAlarm>): String = alarms.joinToString("\n") {
+        val days = it.days.name + if (it.repeats) "+${it.every}x${it.rings}" else ""
+        "${it.slot}|${it.hour}|${it.minute}|$days|${if (it.on) 1 else 0}|${it.name}"
+    }
 
     fun decode(s: String?): List<WayneAlarm> = s.orEmpty().lines().mapNotNull { line ->
         runCatching {
             val p = line.split("|", limit = 6)
-            WayneAlarm(p[0].toInt(), p[1].toInt().coerceIn(0, 23), p[2].toInt().coerceIn(0, 59), p[5], AlarmDays.valueOf(p[3]), p[4] == "1")
+            val once = WayneAlarm(p[0].toInt(), p[1].toInt().coerceIn(0, 23), p[2].toInt().coerceIn(0, 59), p[5], AlarmDays.valueOf(p[3].substringBefore('+')), p[4] == "1")
+            val repeat = p[3].substringAfter('+', "")
+            if (repeat.isEmpty()) once else {
+                val every = repeat.substringBefore('x').toInt().coerceIn(1, EVERY_MAX)
+                once.copy(every = every, rings = repeat.substringAfter('x').toInt().coerceIn(2, maxRings(every)))
+            }
         }.getOrNull()
     }.filter { it.slot in 0 until MAX }.distinctBy { it.slot }.sortedBy { it.slot }
 }
@@ -222,13 +267,41 @@ object AlarmStore {
 
     fun delete(c: Context, slot: Int) {
         p(c).edit().putString("list", AlarmMath.encode(alarms(c).filter { it.slot != slot }))
-            .forget(slot).commit()
+            .putResume(resume(c) - slot).forget(slot).commit()
+        changed(c)
+    }
+
+    /** The slots [allOff] turned off, for [allOn]. */
+    private fun resume(c: Context): Set<Int> =
+        p(c).getString("resume", null).orEmpty().split(",").mapNotNull { it.toIntOrNull() }.toSet()
+    private fun android.content.SharedPreferences.Editor.putResume(slots: Set<Int>) = putString("resume", slots.joinToString(","))
+
+    /** Turns every alarm off (snoozed ones too), and remembers which were on. One that's ringing rings until Stop. */
+    fun allOff(c: Context) {
+        val all = alarms(c)
+        val on = all.filter { it.on }
+        if (on.isEmpty()) return
+        ActivityLog.add(c, "alarm") { "all alarms turned off from home" }
+        val e = p(c).edit().putString("list", AlarmMath.encode(all.map { it.copy(on = false) })).putResume(on.map { it.slot }.toSet())
+        all.filter { ringStart(c, it.slot) == 0L }.forEach { e.forget(it.slot) }
+        e.commit()
+        changed(c)
+    }
+
+    /** What [allOn] turns on. */
+    fun toTurnOn(c: Context): List<WayneAlarm> = AlarmMath.toTurnOn(alarms(c), resume(c))
+
+    fun allOn(c: Context) {
+        val slots = toTurnOn(c).map { it.slot }.toSet()
+        ActivityLog.add(c, "alarm") { "alarms turned on from home" }
+        p(c).edit().putString("list", AlarmMath.encode(alarms(c).map { if (it.slot in slots) it.copy(on = true) else it }))
+            .remove("resume").commit()
         changed(c)
     }
 
     /** For loading a saved setup: these alarms instead of the ones here. */
     fun replaceAll(c: Context, alarms: List<WayneAlarm>) {
-        val e = p(c).edit().putString("list", AlarmMath.encode(alarms))
+        val e = p(c).edit().putString("list", AlarmMath.encode(alarms)).remove("resume")
         (0 until AlarmMath.MAX).forEach { e.forget(it) }
         e.commit()
         changed(c)
@@ -262,7 +335,11 @@ object AlarmStore {
     fun began(c: Context, slot: Int) {
         val e = p(c).edit().remove("next$slot").remove("snooze$slot")
         val due = nextDue(c, slot)
-        if (due != 0L && due <= System.currentTimeMillis()) e.putLong("rang$slot", due).putString("rangZone$slot", nextZone(c, slot)?.id)
+        if (due != 0L && due <= System.currentTimeMillis()) {
+            e.putLong("rang$slot", due).putString("rangZone$slot", nextZone(c, slot)?.id)
+            // A repeating alarm's next ring gets all its tries, even if the last one was still being tried.
+            e.remove("round$slot")
+        }
         if (slot == AlarmScheduler.TIMER) e.putLong("timerEnd", 0L).putLong("timerPaused", 0L)
         if (ringStart(c, slot) == 0L) e.putLong("ring$slot", System.currentTimeMillis())
         e.commit()
@@ -358,7 +435,16 @@ object AlarmScheduler {
                     // In the zone it was set in: the phone may have been off on a flight.
                     ActivityLog.alarm(c, slot) { "MISSED: was due ${LogText.moment(waiting ?: nowMs)}, and more than an hour late when WayneUI could next look" }
                     val due = Instant.ofEpochMilli(waiting ?: nowMs).atZone(AlarmStore.nextZone(c, slot) ?: now.zone)
-                    AlarmStore.addMissed(c, a.name, AlarmMath.dayOf(a, due), RingService.timeOf(a))
+                    AlarmStore.addMissed(c, a.name, AlarmMath.dayOf(a, due), AlarmMath.timeOf(a, due))
+                    // Rings since then that never happened either; one from the past hour still rings.
+                    val (gone, late) = (if (a.on) AlarmMath.passed(a, due, now) else emptyList())
+                        .partition { AlarmMath.due(it.toInstant().toEpochMilli(), nowMs) == AlarmMath.Due.MISSED }
+                    gone.takeLast(AlarmMath.MAX).forEach { AlarmStore.addMissed(c, a.name, it.toLocalDate(), TimeText.time(it.toLocalTime())) }
+                    late.lastOrNull()?.toInstant()?.toEpochMilli()?.let { at ->
+                        AlarmStore.setNextDue(c, slot, at, now.zone)
+                        set(c, am, slot, at)
+                    }
+                    if (late.isNotEmpty()) continue
                 }
                 else -> Unit
             }
@@ -367,7 +453,7 @@ object AlarmScheduler {
             val next = when {
                 !a.on -> null
                 // Flew east past today's time: ring when it was going to, a day after the last one, not skip it.
-                zone != null && AlarmMath.jumpedOver(a, was, zone, now) -> was
+                zone != null && AlarmMath.jumpedOver(was, zone, now) -> was
                 else -> AlarmMath.nextOnce(a, now, AlarmStore.rangAt(c, slot), AlarmStore.rangZone(c, slot)).toInstant().toEpochMilli().also { AlarmStore.setNextDue(c, slot, it, now.zone) }
             }
             if (next == null) AlarmStore.setNextDue(c, slot, 0L, now.zone)

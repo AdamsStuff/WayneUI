@@ -20,7 +20,7 @@ calls and texts. The #1 job: he must not miss texts or calls.
 - `data/UnreadListener.kt` turns message and missed-call notifications into home-screen items.
 - `data/HomePhoto.kt` the family's background photo behind home (own copy in app files, darkened in HomeScreen's `photoGround`).
 - `data/PhoneHelp.kt` phone state + fixes for the Quick Settings page (`ui/HelpScreen.kt`).
-- `data/WayneAlarms.kt` WayneUI's own alarms (6 slots) and timer: scheduling, restart handling, home warnings; `data/RingService.kt` + `RingActivity.kt` ring them with a full-screen Stop page over the lock screen (replaces Samsung Clock's swipe screen; medication alarms, so reliability first).
+- `data/WayneAlarms.kt` WayneUI's own alarms (6 slots; one can repeat every X hours through the day) and timer: scheduling, restart handling, home warnings; `data/RingService.kt` + `RingActivity.kt` ring them with a full-screen Stop page over the lock screen (replaces Samsung Clock's swipe screen; medication alarms, so reliability first).
 - `data/Updater.kt` installs updates family sends (the `wayne` GitHub release, filled by Build APK's "Send to Wayne's phone") while the phone is unused; runs in its own `:update` process.
 - `data/ActivityLog.kt` the activity log family shares from Home Screen Configuration (Share log): two weeks, on the phone only. Never log a name, number, message text or alarm name, and never let it throw or block (alarms and messages come first).
 - `data/Calls.kt` favorites, recent calls, contacts and calling for the Phone page (`ui/PhoneScreen.kt`: Favorites/Recent/Keypad/Contacts tabs, no scrolling, and the "Call …?" confirm).

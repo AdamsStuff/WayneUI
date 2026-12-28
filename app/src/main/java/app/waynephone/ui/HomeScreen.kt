@@ -24,9 +24,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Alarm
+import androidx.compose.material.icons.outlined.AlarmOff
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.Call
-import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Person
@@ -68,7 +68,6 @@ import app.waynephone.data.UnreadStore
 import app.waynephone.TimeText
 import app.waynephone.Tile
 import app.waynephone.TileKind
-import app.waynephone.data.AlarmMath
 import app.waynephone.data.Event
 import app.waynephone.data.NextRing
 import app.waynephone.data.Unread
@@ -111,10 +110,9 @@ fun HomeScreen(
     onAlertTap: () -> Unit = {},
     /** Yellow tag on the Settings tile when a watched setting is off ("Ringer is off", "2 to check"). */
     settingsTag: String? = null,
-    /** False when notification access is off: hide "No new messages" (the alert explains). */
-    canSeeMessages: Boolean = true,
-    /** An alarm ringing within a few hours: a bar under the clock, unless an alert or a ringing alarm needs the spot. */
-    alarmSoon: NextRing? = null,
+    /** The bar that's always there (but for a ringing alarm, below): alarms on, with the next one, or off. */
+    alarms: AlarmBar = AlarmBar.None,
+    onAlarms: () -> Unit = {},
     /** The alarm or timer ringing right now: takes the alerts' place, and opens its Stop page. */
     ringing: String? = null,
     onRinging: () -> Unit = {},
@@ -123,9 +121,6 @@ fun HomeScreen(
 ) {
     val groups = remember(unread) { groupUnread(unread) }
     val zone = ZoneId.systemDefault()
-    val soon = alarmSoon.takeIf { ringing == null && alerts.isEmpty() }
-    // The bar says it already, so "Coming up" doesn't.
-    val events = if (soon == null) events else events?.filter { it.id != AlarmMath.eventId(soon.alarm.slot) }
     androidx.compose.foundation.layout.BoxWithConstraints(
         Modifier
             .fillMaxSize()
@@ -135,17 +130,16 @@ fun HomeScreen(
     ) {
     // How many people fit on home while the tiles keep at least ~90 dp rows. Rough sizes measured
     // on an A54-shaped emulator: clock 112, card header + "See all" 90, a person 74, the next
-    // event 98, or 50 squeezed to one line, which it is with 3+ people new.
+    // event 98, or 50 squeezed to one line, which it is with 2+ people new, the alarm bar 72.
     val hasEvent = !events.isNullOrEmpty()
-    val eventLines = if (groups.size > 2) 1 else 2
+    val eventLines = if (groups.size > 1) 1 else 2
     // With several unread, names stay beside their times and cut off if long. The budget below doesn't
     // count the height this saves, so it goes to the tiles rather than to more people or events.
     val oneLineEvents = unread.size > 1
     val budget = maxHeight - 112.dp - 90.dp - TILE_ROW_RESERVE * 2 - 12.dp - 12.dp * 3 -
         (if (hasEvent) (if (eventLines == 1) 50.dp else 98.dp) else 0.dp) - when {
             ringing != null -> RINGING_HEIGHT
-            soon != null -> if (soon.alarm.named) 82.dp else 72.dp
-            else -> alertHeight(alerts)
+            else -> alertHeight(alerts) + 72.dp
         }
     val maxRows = (budget / 74.dp).toInt().coerceIn(1, MAX_UNREAD)
     // Room left once the people are shown (no "See all" bar frees ~53 dp) goes to more events:
@@ -160,13 +154,14 @@ fun HomeScreen(
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Clock(now, zone, weather, onClockTap, onWeatherTap, onDateTaps, onPhoto = photo != null)
         if (ringing != null) RingingCard(ringing, onRinging)
-        else if (alerts.isNotEmpty()) AlertLine(alerts, onAlertTap)
-        else if (soon != null) AlarmSoonLine(soon, zone, onClockTap)
+        else {
+            if (alerts.isNotEmpty()) AlertLine(alerts, onAlertTap)
+            AlarmsLine(alarms, now, zone, short = groups.isNotEmpty(), onAlarms)
+        }
         if (groups.isEmpty()) {
-            if (canSeeMessages) AllCaughtUp()
             // Nothing new: the calendar gets the room instead.
-            // 3 events fit unless a bar under the clock takes their room: ~150 dp spare for the third.
-            val quietEvents = if ((alerts.isEmpty() && ringing == null && soon == null) || budget >= 150.dp) 3 else 2
+            // 3 events fit unless an alert or a ringing alarm takes their room: ~150 dp spare for the third.
+            val quietEvents = if ((alerts.isEmpty() && ringing == null) || budget >= 150.dp) 3 else 2
             if (!events.isNullOrEmpty()) ComingUp(now, zone, events.take(quietEvents), onEvent)
         } else {
             // As many people as fit (see maxRows), then "See all".
@@ -232,24 +227,6 @@ private fun Clock(now: Long, zone: ZoneId, weather: Weather?, onClockTap: () -> 
                 .secretTaps(SETUP_TAPS, SETUP_TAPS_MS, onDateTaps)
                 .padding(horizontal = 4.dp),
         )
-    }
-}
-
-@Composable
-private fun AllCaughtUp() {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .background(Palette.Card, Round22)
-            .padding(horizontal = 16.dp, vertical = 16.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        // Sized so the line fits on one row at the 400 dp design width (about 257 of 276 dp).
-        Box(Modifier.size(40.dp).background(Palette.tile(app.waynephone.TileColor.GREEN).fill, CircleShape), contentAlignment = Alignment.Center) {
-            Icon(Icons.Outlined.Check, contentDescription = null, tint = Palette.tile(app.waynephone.TileColor.GREEN).ink, modifier = Modifier.size(26.dp))
-        }
-        Text("No new messages or calls", color = Palette.Soft, fontSize = 22.sp)
     }
 }
 
@@ -468,10 +445,63 @@ private fun AlertLine(alerts: List<String>, onTap: () -> Unit) {
     BarLine(Icons.Outlined.Info, alerts.first(), if (alerts.size > 1) "and ${alerts.size - 1} more" else null, onTap)
 }
 
-/** "Alarm at 8 PM" and its name. Just news, so an alarm clock rather than the alerts' (i). Opens the alarms. */
+/** What the alarm bar on home says. */
+sealed interface AlarmBar {
+    /** No alarms set up. */
+    data object None : AlarmBar
+    data object Off : AlarmBar
+    data class On(val next: NextRing) : AlarmBar
+}
+
+/**
+ * Whether his alarms are on, and when the next one rings. Off is in the warning color: he may be counting on one.
+ * [short] puts it all on one line, to leave room for new messages.
+ */
 @Composable
-private fun AlarmSoonLine(ring: NextRing, zone: ZoneId, onTap: () -> Unit) {
-    BarLine(Icons.Outlined.Alarm, "Alarm at ${TimeText.time(ring.at, zone)}", ring.alarm.name.takeIf { ring.alarm.named }, onTap)
+private fun AlarmsLine(bar: AlarmBar, now: Long, zone: ZoneId, short: Boolean, onTap: () -> Unit) {
+    val off = bar == AlarmBar.Off
+    val ink = if (off) Palette.OnAccent else Palette.Text
+    val title = when (bar) {
+        AlarmBar.None -> "No alarms set"
+        AlarmBar.Off -> "Alarms off"
+        is AlarmBar.On -> "Alarms on"
+    }
+    val more = when (bar) {
+        AlarmBar.None -> "Tap to add one"
+        AlarmBar.Off -> "Tap to turn on"
+        is AlarmBar.On -> {
+            val time = TimeText.ring(bar.next.at, now, zone)
+            if (short) time.replaceFirstChar { it.uppercase() }
+            else "Next: $time" + if (bar.next.alarm.named) ", ${bar.next.alarm.name}" else ""
+        }
+    }
+    val moreInk = if (off) Palette.OnAccent else Palette.Soft
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = if (short) 60.dp else 72.dp)
+            .bigTap(Round22, if (off) Palette.Accent else Palette.Card, border = if (off) Palette.Accent else Palette.CardBorder) { onTap() }
+            .padding(horizontal = 18.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Icon(
+            if (off) Icons.Outlined.AlarmOff else Icons.Outlined.Alarm, contentDescription = null,
+            tint = if (off) Palette.OnAccent else Palette.Blue, modifier = Modifier.size(28.dp),
+        )
+        if (short) {
+            Text(title, color = ink, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+            // Shrinks a little rather than cut off a time ("Wednesday 10:30 AM").
+            androidx.compose.foundation.text.BasicText(
+                more, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                style = TextStyle(color = moreInk, fontSize = 20.sp, textAlign = TextAlign.End),
+                autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(minFontSize = 16.sp, maxFontSize = 20.sp, stepSize = 1.sp),
+            )
+        } else Column(Modifier.weight(1f)) {
+            Text(title, color = ink, fontSize = 22.sp, fontWeight = FontWeight.Bold, lineHeight = 27.sp, maxLines = 1)
+            Text(more, color = moreInk, fontSize = 20.sp, lineHeight = 25.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
 }
 
 /** The bar under the clock. */
