@@ -48,4 +48,21 @@ class AppsFolderTest : WayneTest() {
         pressBack()
         assertHome()
     }
+
+    @Test
+    fun alarmsInTheAppsFolder() {
+        tap("Apps")
+        tap("+  Add apps")
+        tap("Alarms")
+        tap("Done")
+        see("+  Add apps")
+        assertEquals(
+            listOf(AppLauncher.ALL_APPS, AppLauncher.ALARMS),
+            Prefs.tiles(ctx).first { it.id == "apps" }.packages,
+        )
+        tap("Alarms")
+        see("No alarms set")
+        pressBack()
+        assertHome()
+    }
 }

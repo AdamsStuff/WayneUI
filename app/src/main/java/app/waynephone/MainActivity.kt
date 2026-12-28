@@ -280,7 +280,14 @@ private fun Root(homePresses: Int) {
         }
     }
     // From a tile or folder: what was waiting there is seen, once the app has opened.
-    val openApp: (String) -> Unit = { pkg -> if (AppLauncher.launch(context, pkg)) UnreadStore.openedApp(context, pkg) }
+    val openApp: (String) -> Unit = { pkg ->
+        when (pkg) {
+            // WayneUI's own pages, which aren't real apps.
+            AppLauncher.ALL_APPS -> screen = Screen.AllApps
+            AppLauncher.ALARMS -> screen = Screen.Clock
+            else -> if (AppLauncher.launch(context, pkg)) UnreadStore.openedApp(context, pkg)
+        }
+    }
 
     // A home screen has nowhere to go back to: Back only steps back to home.
     BackHandler(enabled = screen != Screen.Home && screen != Screen.Setup) { screen = Screen.Home }
@@ -345,7 +352,6 @@ private fun Root(homePresses: Int) {
                                     phoneUi.reset(if (Calls.shownIn(recentCalls, waiting).isEmpty()) PhoneTab.FAVORITES else PhoneTab.RECENT)
                                     screen = Screen.Phone
                                 }
-                                t.packages.firstOrNull() == AppLauncher.ALL_APPS -> screen = Screen.AllApps
                                 t.packages.isNotEmpty() -> openApp(t.packages.first())
                             }
                         },
@@ -375,10 +381,7 @@ private fun Root(homePresses: Int) {
                 is Screen.Folder -> CompositionLocalProvider(LocalDensity provides wayneDensity) {
                     val tile = tiles.firstOrNull { it.id == s.tileId }
                     if (tile == null) LaunchedEffect(Unit) { screen = Screen.Home }
-                    else FolderScreen(tile, unread, onApp = {
-                        if (it == AppLauncher.ALL_APPS) screen = Screen.AllApps
-                        else openApp(it)
-                    }, onAddApps = if (tile.id == "apps" || (tile.icon == TileIcon.APPS && AppLauncher.ALL_APPS in tile.packages)) ({ screen = Screen.AddApps(tile.id) }) else null)
+                    else FolderScreen(tile, unread, onApp = openApp, onAddApps = if (tile.id == "apps" || (tile.icon == TileIcon.APPS && AppLauncher.ALL_APPS in tile.packages)) ({ screen = Screen.AddApps(tile.id) }) else null)
                 }
                 is Screen.AddApps -> CompositionLocalProvider(LocalDensity provides setupDensity) {
                     val back = { screen = Screen.Folder(s.tileId) }
@@ -439,7 +442,7 @@ private fun Root(homePresses: Int) {
                     )
                 }
                 Screen.AllApps -> CompositionLocalProvider(LocalDensity provides wayneDensity) {
-                    AllAppsScreen(onApp = { if (it == AppLauncher.ALARMS) screen = Screen.Clock else openApp(it) })
+                    AllAppsScreen(onApp = openApp)
                 }
                 Screen.AllNew -> CompositionLocalProvider(LocalDensity provides wayneDensity) {
                     AllNewScreen(now, unread, onOpen = open)

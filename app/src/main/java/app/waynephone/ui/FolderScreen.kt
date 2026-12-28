@@ -112,7 +112,7 @@ private fun AppRow(pkg: String, mine: List<Unread>, onApp: (String) -> Unit) {
         Column(Modifier.weight(1f)) {
             Text(label, color = Palette.Text, fontSize = 30.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(
-                newLine(mine), color = if (mine.isEmpty()) Palette.Muted else Palette.Accent,
+                if (pkg == AppLauncher.ALARMS) "Alarms and timer" else newLine(mine), color = if (mine.isEmpty()) Palette.Muted else Palette.Accent,
                 fontSize = 21.sp, fontWeight = if (mine.isEmpty()) FontWeight.Normal else FontWeight.Bold,
                 maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
