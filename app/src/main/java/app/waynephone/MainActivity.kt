@@ -91,6 +91,10 @@ private sealed interface Screen {
     /** A folder's small Edit button: add, move or remove its apps. */
     data class EditFolder(val tileId: String) : Screen
     data class AddApps(val tileId: String) : Screen
+    /** A new folder inside this one. */
+    data class AddFolder(val tileId: String) : Screen
+    /** An inner folder's own name, picture and color. */
+    data class NameFolder(val tileId: String) : Screen
     data class MoveApps(val tileId: String) : Screen
     data class RemoveApps(val tileId: String) : Screen
     data class ConfirmRemove(val tileId: String, val pkg: String) : Screen
@@ -292,18 +296,22 @@ private fun Root(homePresses: Int) {
     }
     // From a tile or folder: what was waiting there is seen, once the app has opened.
     val openApp: (String) -> Unit = { pkg ->
-        when (pkg) {
+        when {
+            pkg.startsWith(FOLDER_ENTRY) -> screen = Screen.Folder(pkg.removePrefix(FOLDER_ENTRY))
             // WayneUI's own pages, which aren't real apps.
-            AppLauncher.ALL_APPS -> screen = Screen.AllApps
-            AppLauncher.ALARMS -> screen = Screen.Clock
+            pkg == AppLauncher.ALL_APPS -> screen = Screen.AllApps
+            pkg == AppLauncher.ALARMS -> screen = Screen.Clock
             else -> if (AppLauncher.launch(context, pkg)) UnreadStore.openedApp(context, pkg)
         }
     }
 
-    fun changeApps(tileId: String, change: (List<String>) -> List<String>) {
-        tiles = tiles.map { if (it.id == tileId) it.copy(packages = change(it.packages)) else it }
+    fun changeFolder(tileId: String, how: (Tile) -> Tile) {
+        tiles = tiles.change(tileId, how)
         Prefs.saveTiles(context, tiles)
     }
+    // Which page each folder is on, so Back from an inner folder returns to the same one. Fresh from home.
+    val folderPages = remember { mutableMapOf<String, androidx.compose.runtime.MutableIntState>() }
+    val innerFolders = remember(tiles) { tiles.innerFolders() }
     // Which page of Remove apps he's on, kept while it asks about one.
     val removePage = remember { mutableIntStateOf(0) }
 
@@ -348,7 +356,7 @@ private fun Root(homePresses: Int) {
     }
 
     MaterialTheme(colorScheme = darkColorScheme(background = Palette.Bg, surface = Palette.Bg, primary = Palette.Accent)) {
-        CompositionLocalProvider(app.waynephone.ui.LocalCallBack provides onCallBack) {
+        CompositionLocalProvider(app.waynephone.ui.LocalCallBack provides onCallBack, app.waynephone.ui.LocalFolders provides innerFolders) {
         Box(Modifier.fillMaxSize().background(Palette.Ground)) {
             when (val s = screen) {
                 Screen.Home -> CompositionLocalProvider(LocalDensity provides wayneDensity) {
@@ -363,7 +371,7 @@ private fun Root(homePresses: Int) {
                         events = if (showCalendar) homeEvents else null,
                         onTile = { t ->
                             when {
-                                t.kind == TileKind.FOLDER -> screen = Screen.Folder(t.id)
+                                t.kind == TileKind.FOLDER -> { folderPages.clear(); screen = Screen.Folder(t.id) }
                                 t.kind == TileKind.SETTINGS -> screen = Screen.Help
                                 t.kind == TileKind.PHONE -> {
                                     val waiting = missedCalls.filter { Calls.waiting(it, Prefs.missedSeen(context), Prefs.missedSeenFrom(context)) }
@@ -397,16 +405,30 @@ private fun Root(homePresses: Int) {
                     )
                 }
                 is Screen.Folder -> CompositionLocalProvider(LocalDensity provides wayneDensity) {
-                    val tile = tiles.firstOrNull { it.id == s.tileId }
+                    val tile = tiles.find(s.tileId)
+                    val holder = tiles.holderOf(s.tileId)
+                    // Inside another folder: Back steps out to that one.
+                    BackHandler(enabled = holder != null) { screen = if (holder != null) Screen.Folder(holder.id) else Screen.Home }
                     if (tile == null) LaunchedEffect(Unit) { screen = Screen.Home }
-                    else FolderScreen(tile, unread, onApp = openApp, onEdit = if (tile.id == "apps" || (tile.icon == TileIcon.APPS && AppLauncher.ALL_APPS in tile.packages)) ({ screen = Screen.EditFolder(tile.id) }) else null)
+                    else {
+                        // The Apps folder can be edited here, and so can every folder inside it.
+                        val onHome = tiles.firstOrNull { it.id == tile.id || listOf(it).holderOf(tile.id) != null }
+                        val canEdit = onHome != null && (onHome.id == "apps" || (onHome.icon == TileIcon.APPS && AppLauncher.ALL_APPS in onHome.packages))
+                        FolderScreen(
+                            tile, unread, onApp = openApp,
+                            onEdit = if (canEdit) ({ screen = Screen.EditFolder(tile.id) }) else null,
+                            page = folderPages.getOrPut(tile.id) { mutableIntStateOf(0) },
+                        )
+                    }
                 }
                 is Screen.EditFolder -> CompositionLocalProvider(LocalDensity provides wayneDensity) {
                     val done = { screen = Screen.Folder(s.tileId) }
                     BackHandler(onBack = done)
                     app.waynephone.ui.EditFolderScreen(
-                        label = tiles.firstOrNull { it.id == s.tileId }?.label.orEmpty(),
+                        label = tiles.find(s.tileId)?.label.orEmpty(),
                         onAdd = { screen = Screen.AddApps(s.tileId) },
+                        onAddFolder = { screen = Screen.AddFolder(s.tileId) },
+                        onName = if (tiles.holderOf(s.tileId) != null) ({ screen = Screen.NameFolder(s.tileId) }) else null,
                         onMove = { screen = Screen.MoveApps(s.tileId) },
                         onRemove = { removePage.intValue = 0; screen = Screen.RemoveApps(s.tileId) },
                         onDone = done,
@@ -416,8 +438,8 @@ private fun Root(homePresses: Int) {
                     val done = { screen = Screen.Folder(s.tileId) }
                     BackHandler(onBack = done)
                     app.waynephone.ui.MoveAppsScreen(
-                        apps = tiles.firstOrNull { it.id == s.tileId }?.packages.orEmpty(),
-                        onSwap = { a, b -> changeApps(s.tileId) { it.swapped(a, b) } },
+                        apps = tiles.find(s.tileId)?.packages.orEmpty(),
+                        onSwap = { a, b -> changeFolder(s.tileId) { it.copy(packages = it.packages.swapped(a, b)) } },
                         onDone = done,
                     )
                 }
@@ -425,7 +447,9 @@ private fun Root(homePresses: Int) {
                     val done = { screen = Screen.Folder(s.tileId) }
                     BackHandler(onBack = done)
                     app.waynephone.ui.RemoveAppsScreen(
-                        apps = tiles.firstOrNull { it.id == s.tileId }?.packages.orEmpty(),
+                        apps = tiles.find(s.tileId)?.packages.orEmpty(),
+                        // Only the folder on home needs it: that's his way to every app.
+                        keepAllApps = tiles.holderOf(s.tileId) == null,
                         page = removePage,
                         onPick = { screen = Screen.ConfirmRemove(s.tileId, it) },
                         onDone = done,
@@ -436,7 +460,7 @@ private fun Root(homePresses: Int) {
                     BackHandler(onBack = back)
                     app.waynephone.ui.ConfirmRemoveScreen(
                         pkg = s.pkg,
-                        onRemove = { changeApps(s.tileId) { it - s.pkg }; back() },
+                        onRemove = { changeFolder(s.tileId) { it.without(s.pkg) }; back() },
                         onKeep = back,
                     )
                 }
@@ -444,14 +468,40 @@ private fun Root(homePresses: Int) {
                     val back = { screen = Screen.Folder(s.tileId) }
                     app.waynephone.ui.AppPicker(
                         multi = true,
-                        selected = tiles.firstOrNull { it.id == s.tileId }?.packages.orEmpty(),
+                        selected = tiles.find(s.tileId)?.packages.orEmpty(),
                         // Wayne can get here, so this only adds: a stray tap can't take out WhatsApp. Remove apps asks first.
-                        fixed = tiles.firstOrNull { it.id == s.tileId }?.packages.orEmpty(),
+                        fixed = tiles.find(s.tileId)?.packages.orEmpty(),
                         onDone = { picked ->
                             // Apps already here keep their places (they may have been moved); new ones go last.
-                            changeApps(s.tileId) { had -> (had + picked).distinct() }
+                            changeFolder(s.tileId) { it.copy(packages = (it.packages + picked).distinct()) }
                             back()
                         },
+                        onCancel = back,
+                    )
+                }
+                is Screen.AddFolder -> CompositionLocalProvider(LocalDensity provides setupDensity) {
+                    val back = { screen = Screen.Folder(s.tileId) }
+                    app.waynephone.ui.TileEditor(
+                        tile = remember { app.waynephone.ui.newInnerFolder() },
+                        isNew = true,
+                        inner = true,
+                        onSave = { f -> changeFolder(s.tileId) { it.withFolder(f) }; back() },
+                        onDelete = null,
+                        onCancel = back,
+                    )
+                }
+                is Screen.NameFolder -> CompositionLocalProvider(LocalDensity provides setupDensity) {
+                    val back = { screen = Screen.Folder(s.tileId) }
+                    val folder = tiles.find(s.tileId)
+                    if (folder == null) LaunchedEffect(Unit) { screen = Screen.Home }
+                    // Wayne can get here: apps only leave through Remove apps, which asks first.
+                    else app.waynephone.ui.TileEditor(
+                        tile = folder,
+                        isNew = false,
+                        inner = true,
+                        looksOnly = true,
+                        onSave = { f -> changeFolder(s.tileId) { f }; back() },
+                        onDelete = null,
                         onCancel = back,
                     )
                 }

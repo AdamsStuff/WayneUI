@@ -569,7 +569,8 @@ private fun TileGrid(tiles: List<Tile>, unread: List<Unread>, settingsTag: Strin
             Row(Modifier.fillMaxWidth().height(rowHeight), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 row.forEach { t ->
                     // Voicemail (often posted by Android's phone service) counts on the Phone tile.
-                    val badge = unread.count { it.pkg in t.packages || (it.voicemail && t.packages.any { p -> Defaults.isDialer(context, p) }) }
+                    val apps = t.allPackages()
+                    val badge = unread.count { it.pkg in apps || (it.voicemail && apps.any { p -> Defaults.isDialer(context, p) }) }
                     TileButton(t, badge, settingsTag.takeIf { t.kind == TileKind.SETTINGS }, onTile, Modifier.weight(1f))
                 }
                 if (row.size == 1) Spacer(Modifier.weight(1f))

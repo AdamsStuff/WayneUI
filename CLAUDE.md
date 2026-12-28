@@ -16,7 +16,7 @@ calls and texts. The #1 job: he must not miss texts or calls.
 - Not wanted: spoken labels, SOS/safety features. (Missed calls do get a Call back button: Adam, 2026-11-28.)
 
 ## Where things live
-- `Tiles.kt` tile model + JSON, `Prefs.kt` on-phone settings, `Defaults.kt` first-run tiles.
+- `Tiles.kt` tile model + JSON (a folder can hold folders: use `allPackages()` for anything about which apps he has), `Prefs.kt` on-phone settings, `Defaults.kt` first-run tiles.
 - `data/UnreadListener.kt` turns message and missed-call notifications into home-screen items.
 - `data/HomePhoto.kt` the family's background photo behind home (own copy in app files, darkened in HomeScreen's `photoGround`).
 - `data/PhoneHelp.kt` phone state + fixes for the Quick Settings page (`ui/HelpScreen.kt`).

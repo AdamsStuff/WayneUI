@@ -42,7 +42,7 @@ object Needs {
      */
     fun silenced(c: Context, tiles: List<app.waynephone.Tile> = app.waynephone.Prefs.tiles(c), new: Set<String> = app.waynephone.Prefs.unreadApps(c)): String? {
         if (android.os.Build.VERSION.SDK_INT < 33) return null
-        val his = tiles.flatMap { it.packages } + app.waynephone.Defaults.sms(c) + app.waynephone.Defaults.dialer(c)
+        val his = tiles.flatMap { it.allPackages() } + app.waynephone.Defaults.sms(c) + app.waynephone.Defaults.dialer(c)
         return his.distinct().filter { it in new }.firstOrNull { notificationsOff(c, it) }
     }
 

@@ -17,6 +17,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.CreateNewFolder
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Remove
 import androidx.compose.material.icons.outlined.SwapHoriz
@@ -39,7 +40,6 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -81,13 +81,15 @@ private fun EditPage(title: String, hint: String?, onDone: () -> Unit, content: 
     }
 }
 
-/** Edit on a folder: three choices. */
+/** Edit on a folder. [onName] is for a folder inside another: home's own are named in Home Screen Configuration. */
 @Composable
-fun EditFolderScreen(label: String, onAdd: () -> Unit, onMove: () -> Unit, onRemove: () -> Unit, onDone: () -> Unit) {
+fun EditFolderScreen(label: String, onAdd: () -> Unit, onAddFolder: () -> Unit, onName: (() -> Unit)?, onMove: () -> Unit, onRemove: () -> Unit, onDone: () -> Unit) {
     EditPage("Edit $label", null, onDone) {
         Choice(Icons.Outlined.Add, TileColor.GREEN, "Add apps", "Pick from a list", onAdd)
+        Choice(Icons.Outlined.CreateNewFolder, TileColor.TEAL, "Add a folder", "To keep apps together", onAddFolder)
         Choice(Icons.Outlined.SwapHoriz, TileColor.BLUE, "Move apps", "Change the order", onMove)
         Choice(Icons.Outlined.Remove, TileColor.PINK, "Remove apps", "Take out of this folder", onRemove)
+        if (onName != null) Choice(Icons.Outlined.Edit, TileColor.ORANGE, "Name and picture", "Change how it looks", onName)
     }
 }
 
@@ -95,7 +97,7 @@ fun EditFolderScreen(label: String, onAdd: () -> Unit, onMove: () -> Unit, onRem
 private fun Choice(icon: ImageVector, color: TileColor, title: String, about: String, onTap: () -> Unit) {
     val colors = Palette.tile(color)
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 128.dp).bigTap(RoundedCornerShape(22.dp), Palette.Card, border = Palette.CardBorder, onTap = onTap).padding(20.dp),
+        Modifier.fillMaxWidth().heightIn(min = 104.dp).bigTap(RoundedCornerShape(22.dp), Palette.Card, border = Palette.CardBorder, onTap = onTap).padding(20.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(18.dp),
     ) {
@@ -112,13 +114,12 @@ private fun Choice(icon: ImageVector, color: TileColor, title: String, about: St
 /** Tap an app, then another: they swap places. The one picked stays picked while tapping through pages. */
 @Composable
 fun MoveAppsScreen(apps: List<String>, onSwap: (String, String) -> Unit, onDone: () -> Unit) {
-    val context = LocalContext.current
     var picked by remember { mutableStateOf<String?>(null) }
     val moving = picked?.takeIf { it in apps }
     val hint = when {
         apps.size < 2 -> "Add another app first, then you can move them."
         moving == null -> "Tap the app you want to move."
-        else -> "Now tap the app to swap places with ${AppLauncher.label(context, moving)}."
+        else -> "Now tap the app to swap places with ${entryLabel(moving)}."
     }
     EditPage("Move apps", hint, onDone) {
         PagedApps(apps, emptyList(), {}, Modifier.weight(1f)) { pkg, modifier ->
@@ -140,13 +141,13 @@ fun MoveAppsScreen(apps: List<String>, onSwap: (String, String) -> Unit, onDone:
     }
 }
 
-/** Tap an app to take it out of the folder ([ConfirmRemoveScreen] asks first). All Apps always stays. */
+/** Tap an app to take it out of the folder ([ConfirmRemoveScreen] asks first). With [keepAllApps], All Apps always stays. */
 @Composable
-fun RemoveAppsScreen(apps: List<String>, page: MutableIntState, onPick: (String) -> Unit, onDone: () -> Unit) {
-    val hint = if (apps.any { it != AppLauncher.ALL_APPS }) "Tap an app to take it out of this folder." else "There are no apps to take out."
+fun RemoveAppsScreen(apps: List<String>, keepAllApps: Boolean, page: MutableIntState, onPick: (String) -> Unit, onDone: () -> Unit) {
+    val hint = if (apps.any { !keepAllApps || it != AppLauncher.ALL_APPS }) "Tap an app to take it out of this folder." else "There are no apps to take out."
     EditPage("Remove apps", hint, onDone) {
         PagedApps(apps, emptyList(), {}, Modifier.weight(1f), page) { pkg, modifier ->
-            if (pkg == AppLauncher.ALL_APPS) EditCell(pkg, EditLook.PLAIN, "Always here", modifier) {}
+            if (keepAllApps && pkg == AppLauncher.ALL_APPS) EditCell(pkg, EditLook.PLAIN, "Always here", modifier) {}
             else EditCell(pkg, EditLook.REMOVE, null, modifier) { onPick(pkg) }
         }
     }
@@ -156,8 +157,7 @@ private enum class EditLook { PLAIN, PICKED, TARGET, REMOVE }
 
 @Composable
 private fun EditCell(pkg: String, look: EditLook, note: String?, modifier: Modifier, onTap: () -> Unit) {
-    val context = LocalContext.current
-    val label = remember(pkg) { AppLauncher.label(context, pkg) }
+    val label = entryLabel(pkg)
     val picked = look == EditLook.PICKED
     val dashes = Palette.Muted
     Box(
@@ -202,11 +202,10 @@ private fun EditCell(pkg: String, look: EditLook, note: String?, modifier: Modif
     }
 }
 
-/** Asked before an app leaves a folder. */
+/** Asked before an app or an inner folder leaves a folder. */
 @Composable
 fun ConfirmRemoveScreen(pkg: String, onRemove: () -> Unit, onKeep: () -> Unit) {
-    val context = LocalContext.current
-    val label = remember(pkg) { AppLauncher.label(context, pkg) }
+    val label = entryLabel(pkg)
     Column(
         Modifier.fillMaxSize().background(Palette.Ground).systemBarsPadding().padding(horizontal = 20.dp, vertical = 18.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -214,7 +213,7 @@ fun ConfirmRemoveScreen(pkg: String, onRemove: () -> Unit, onKeep: () -> Unit) {
     ) {
         AppIcon(pkg, 112.dp)
         Text("Remove $label?", color = Palette.Text, fontSize = 38.sp, lineHeight = 44.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, maxLines = 3, overflow = TextOverflow.Ellipsis)
-        Text("It only leaves this folder. $label stays on the phone.", color = Palette.Soft, fontSize = 24.sp, lineHeight = 32.sp, textAlign = TextAlign.Center)
+        Text(if (pkg in LocalFolders.current) "The folder goes away. The apps in it stay on the phone, in All Apps." else "It only leaves this folder. $label stays on the phone.", color = Palette.Soft, fontSize = 24.sp, lineHeight = 32.sp, textAlign = TextAlign.Center)
         Box(
             Modifier.fillMaxWidth().height(92.dp).bigTap(RoundedCornerShape(22.dp), Palette.Danger, onTap = onRemove),
             contentAlignment = Alignment.Center,

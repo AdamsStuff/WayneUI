@@ -21,6 +21,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
@@ -34,6 +35,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.waynephone.AppLauncher
+import app.waynephone.Tile
 import app.waynephone.TileColor
 
 /**
@@ -100,12 +102,26 @@ fun Modifier.longHold(ms: Long, onHold: () -> Unit): Modifier = composed {
     }
 }
 
-/** An app's real icon, or its first letter if the icon can't be loaded. */
+/** Folders inside folders, by their entry among a folder's apps. */
+internal val LocalFolders = staticCompositionLocalOf<Map<String, Tile>> { emptyMap() }
+
+/** The apps behind a folder's entry: one app, or everything in an inner folder. */
+internal fun Map<String, Tile>.appsIn(entry: String): List<String> = this[entry]?.allPackages() ?: listOf(entry)
+
+/** The name of an app, or of a folder inside a folder. */
+@Composable
+internal fun entryLabel(entry: String): String {
+    val context = LocalContext.current
+    return LocalFolders.current[entry]?.label ?: remember(entry) { AppLauncher.label(context, entry) }
+}
+
+/** An app's real icon, or its first letter if the icon can't be loaded. An inner folder shows its own picture. */
 @Composable
 fun AppIcon(pkg: String, size: Dp) {
     val context = LocalContext.current
     // WayneUI's own entries, which aren't real apps.
-    val own = when (pkg) {
+    val folder = LocalFolders.current[pkg]
+    val own = if (folder != null) folder.icon.vector() to folder.color else when (pkg) {
         AppLauncher.ALL_APPS -> Icons.Outlined.Apps to TileColor.PINK
         AppLauncher.ALARMS -> Icons.Outlined.Alarm to TileColor.ORANGE
         else -> null
