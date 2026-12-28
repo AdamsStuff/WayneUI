@@ -8,7 +8,7 @@ import org.junit.Assume.assumeTrue
 import org.junit.Test
 import java.io.File
 
-/** A new phone's own tiles, and the Apps folder's Edit button: add, move and remove apps. */
+/** A new phone's own tiles, and the Edit button in a folder: add, move and remove apps. */
 class AppsFolderTest : WayneTest() {
     override fun configure(c: Context) = Prefs.saveTiles(c, Defaults.tiles(c))
 
@@ -17,7 +17,6 @@ class AppsFolderTest : WayneTest() {
         assertHome()
         tap("Messaging")
         see("Text messages")
-        gone("Edit")
         pressBack()
         assertHome()
 
@@ -53,6 +52,32 @@ class AppsFolderTest : WayneTest() {
             listOf(AppLauncher.ALL_APPS, "com.android.settings"),
             Prefs.tiles(ctx).first { it.id == "apps" }.packages,
         )
+        pressBack()
+        assertHome()
+    }
+
+    /** Messaging has Edit too: any app can go in it, not only messaging ones. */
+    @Test
+    fun addAndRemoveInMessaging() {
+        fun apps() = Prefs.tiles(ctx).first { it.id == "messaging" }.packages
+        val before = apps()
+        tap("Messaging")
+        tap("Edit")
+        tap("Add apps")
+        tap("Settings")
+        tap("Done")
+        see("Settings")
+        assertEquals(before + "com.android.settings", apps())
+        savePicture("messaging-edited")
+
+        tap("Edit")
+        tap("Remove apps")
+        tap("Settings")
+        tap("Remove")
+        gone("Settings")
+        assertEquals(before, apps())
+        pressBack()
+        see("Edit")
         pressBack()
         assertHome()
     }
