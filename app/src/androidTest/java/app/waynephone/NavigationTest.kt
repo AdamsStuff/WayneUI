@@ -44,7 +44,7 @@ class NavigationTest : WayneTest() {
     @Test
     fun holdingTheDateOpensSetup() {
         assertHome()
-        holdDate(5_000)
+        holdDate(3_000)
         assertHome()
         holdDate()
         see("Done")
