@@ -1,7 +1,6 @@
 package app.waynephone
 
 import android.content.Context
-import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
@@ -115,8 +114,8 @@ class AppsFolderTest : WayneTest() {
 
         tap("Apps")
         val middle = middleOf("All Apps", "Settings")
-        val page = compose.onRoot().getBoundsInRoot()
-        assertTrue("Apps sit in the middle of the page", middle / page.bottom.value in 0.45f..0.6f)
+        val page = compose.onRoot().fetchSemanticsNode().boundsInRoot.height
+        assertTrue("Apps sit in the middle of the page: $middle of $page", middle / page in 0.45f..0.6f)
         savePicture("folder-3-apps")
         tap("Edit")
         tap("Move apps")
@@ -139,11 +138,11 @@ class AppsFolderTest : WayneTest() {
         tap("Remove")
         gone("Settings")
         assertEquals(listOf(AppLauncher.ALARMS, AppLauncher.ALL_APPS), apps())
-        assertEquals("Fewer apps, same middle", middle, middleOf("Alarms", "All Apps"), 2f)
-        savePicture("folder-2-apps")
         // Back steps out to the folder, then home.
         pressBack()
         see("Edit")
+        assertEquals("Fewer apps, same middle", middle, middleOf("Alarms", "All Apps"), 2f)
+        savePicture("folder-2-apps")
         pressBack()
         assertHome()
     }
@@ -280,12 +279,12 @@ class AppsFolderTest : WayneTest() {
         assertHome()
     }
 
-    /** Halfway between the top of the [first] app's row and the bottom of the [last] one's, in dp. */
+    /** Halfway between the top of the [first] app's row and the bottom of the [last] one's, in pixels. */
     private fun middleOf(first: String, last: String): Float {
-        fun row(name: String) = compose.onNode(hasText(name) and hasClickAction()).getBoundsInRoot()
+        fun row(name: String) = compose.onNode(hasText(name) and hasClickAction()).fetchSemanticsNode().boundsInRoot
         see(first)
         see(last)
-        return (row(first).top.value + row(last).bottom.value) / 2
+        return (row(first).top + row(last).bottom) / 2
     }
 
     private fun savePicture(name: String) {
