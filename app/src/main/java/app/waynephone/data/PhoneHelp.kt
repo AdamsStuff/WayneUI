@@ -31,6 +31,7 @@ data class PhoneStatus(
     /** Notification volume (texts and WhatsApp): separate on One UI, the same as ring on some phones. */
     val messageVolume: Int = 0,
     val messageMax: Int = 0,
+    val vpnOn: Boolean = false,
 )
 
 /** Below about a third of full. */
@@ -100,6 +101,7 @@ object PhoneHelp {
             ringMax = audio?.getStreamMaxVolume(AudioManager.STREAM_RING) ?: 0,
             messageVolume = audio?.getStreamVolume(AudioManager.STREAM_NOTIFICATION) ?: 0,
             messageMax = audio?.getStreamMaxVolume(AudioManager.STREAM_NOTIFICATION) ?: 0,
+            vpnOn = Vpn.isOn(c),
         )
     }
 

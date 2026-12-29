@@ -98,6 +98,33 @@ class NavigationTest : WayneTest() {
         assertHome()
     }
 
+    /** No VPN app, no row; with one that WayneUI can't switch, a tap opens the app. */
+    @Test
+    fun vpnRow() {
+        tap("Settings")
+        see("Quick Settings")
+        gone("VPN")
+        pressBack()
+        assertHome()
+        val other = AppLauncher.installedApps(ctx).first().pkg
+        Prefs.setVpnApp(ctx, other)
+        try {
+            tap("Settings")
+            see("Off. Tap to open ${AppLauncher.label(ctx, other)}")
+            see(hasText("VPN") and hasClickAction(), what = "the VPN row")
+            pressBack()
+            assertHome()
+            // Family can take it off again.
+            tapDate()
+            tap("VPN")
+            tap("Remove")
+            see("No VPN row")
+            assertEquals("", Prefs.vpnApp(ctx))
+        } finally {
+            Prefs.setVpnApp(ctx, null)
+        }
+    }
+
     /** Silent from the Ringer tile is one problem on home, and Ring clears it. */
     @Test
     fun silentShowsAsOneThing() {

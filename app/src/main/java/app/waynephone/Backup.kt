@@ -25,6 +25,7 @@ object Backup {
         "ringCalledLately" to JSONObject::getBoolean,
         "weatherHere" to JSONObject::getBoolean,
         "weatherApp" to JSONObject::getString,
+        "vpnApp" to JSONObject::getString,
         "watch" to ::strings,
         "watchKnown" to ::strings,
         "theme" to JSONObject::getString,
