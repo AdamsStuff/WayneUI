@@ -29,6 +29,7 @@ object Backup {
         "watch" to ::strings,
         "watchKnown" to ::strings,
         "theme" to JSONObject::getString,
+        "appGrid" to JSONObject::getString,
     )
 
     private fun strings(o: JSONObject, k: String): Set<String> =
