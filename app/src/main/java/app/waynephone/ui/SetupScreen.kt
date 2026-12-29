@@ -400,7 +400,7 @@ fun SetupScreen(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(t.icon.vector(), contentDescription = null, tint = Palette.tile(t.color).mark, modifier = Modifier.size(26.dp))
                     Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                        Text(t.label, color = Palette.Text, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                        OneLineName(t.label, Palette.Text, 19)
                         Text(describe(context, t), color = Palette.Muted, fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
                 }
@@ -514,10 +514,7 @@ fun SetupScreen(
                     ) {
                         Checkbox(checked = on, onCheckedChange = { onUnreadApps(if (on) unreadApps - pkg else unreadApps + pkg) })
                         AppIcon(pkg, 28.dp)
-                        Text(
-                            AppLauncher.label(context, pkg),
-                            color = Palette.Text, fontSize = 17.sp, modifier = Modifier.padding(start = 10.dp),
-                        )
+                        OneLineName(AppLauncher.label(context, pkg), Palette.Text, 17, Modifier.padding(start = 10.dp), FontWeight.Normal)
                     }
                 }
             }
@@ -1103,7 +1100,7 @@ internal fun AppPicker(multi: Boolean, selected: List<String>, onDone: (List<Str
                 ) {
                     if (multi) Checkbox(checked = on, enabled = app.pkg !in fixed, onCheckedChange = { picked = if (on) picked - app.pkg else picked + app.pkg })
                     AppIcon(app.pkg, 36.dp)
-                    Text(app.label, color = Palette.Text, fontSize = 18.sp, modifier = Modifier.padding(start = 12.dp))
+                    OneLineName(app.label, Palette.Text, 18, Modifier.padding(start = 12.dp), FontWeight.Normal)
                 }
             }
         }

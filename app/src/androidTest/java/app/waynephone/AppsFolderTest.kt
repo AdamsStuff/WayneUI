@@ -1,12 +1,15 @@
 package app.waynephone
 
 import android.content.Context
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.text.TextLayoutResult
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Test
@@ -27,17 +30,17 @@ class AppsFolderTest : WayneTest() {
         tap("Apps")
         see("All Apps")
         // Back out of the list: still in the folder.
-        tap("Edit")
+        tap(editButton)
         tap("Add apps")
         see("Choose apps")
         pressBack()
-        see("Edit")
+        see(editButton)
 
-        tap("Edit")
+        tap(editButton)
         tap("Add apps")
         tap("Settings")
         tap("Done")
-        see("Edit")
+        see(editButton)
         see("Settings")
         assertEquals(
             listOf(AppLauncher.ALL_APPS, "com.android.settings"),
@@ -45,12 +48,12 @@ class AppsFolderTest : WayneTest() {
         )
 
         // Add apps only adds: tapping one that's already in the folder doesn't take it out.
-        tap("Edit")
+        tap(editButton)
         tap("Add apps")
         tap("All Apps")
         tap("Settings")
         tap("Done")
-        see("Edit")
+        see(editButton)
         see("All Apps")
         assertEquals(
             listOf(AppLauncher.ALL_APPS, "com.android.settings"),
@@ -60,13 +63,46 @@ class AppsFolderTest : WayneTest() {
         assertHome()
     }
 
+    /** App and folder names stay on one line, whole, on home, in a folder and in every All Apps size. */
+    @Test
+    fun namesStayOnOneLine() {
+        assertHome()
+        oneLine("Messaging")
+        tap("Messaging")
+        see(editButton)
+        oneLine("Messaging")
+        oneLine("Text messages")
+        pressBack()
+        for (grid in AppGrid.entries) {
+            Prefs.setAppGrid(ctx, grid)
+            tap("Apps")
+            tap("All Apps")
+            repeat(20) { if (!exists("Text messages")) tap("More  ›") }
+            oneLine("Text messages")
+            savePicture("names-${grid.label}")
+            pressHome()
+            assertHome()
+        }
+    }
+
+    private fun oneLine(name: String) {
+        see(name)
+        compose.onAllNodes(hasText(name), useUnmergedTree = true).fetchSemanticsNodes().forEach { node ->
+            val found = mutableListOf<TextLayoutResult>()
+            node.config[SemanticsActions.GetTextLayoutResult].action?.invoke(found)
+            val text = found.single()
+            assertEquals("\"$name\" lines", 1, text.lineCount)
+            assertFalse("\"$name\" is cut off", text.isLineEllipsized(0))
+        }
+    }
+
     /** Messaging has Edit too: any app can go in it, not only messaging ones. */
     @Test
     fun addAndRemoveInMessaging() {
         fun apps() = Prefs.tiles(ctx).first { it.id == "messaging" }.packages
         val before = apps()
         tap("Messaging")
-        tap("Edit")
+        tap(editButton)
         tap("Add apps")
         tap("Settings")
         tap("Done")
@@ -74,14 +110,14 @@ class AppsFolderTest : WayneTest() {
         assertEquals(before + "com.android.settings", apps())
         savePicture("messaging-edited")
 
-        tap("Edit")
+        tap(editButton)
         tap("Remove apps")
         tap("Settings")
         tap("Remove")
         gone("Settings")
         assertEquals(before, apps())
         pressBack()
-        see("Edit")
+        see(editButton)
         pressBack()
         assertHome()
     }
@@ -89,11 +125,11 @@ class AppsFolderTest : WayneTest() {
     @Test
     fun alarmsInTheAppsFolder() {
         tap("Apps")
-        tap("Edit")
+        tap(editButton)
         tap("Add apps")
         tap("Alarms")
         tap("Done")
-        see("Edit")
+        see(editButton)
         assertEquals(
             listOf(AppLauncher.ALL_APPS, AppLauncher.ALARMS),
             Prefs.tiles(ctx).first { it.id == "apps" }.packages,
@@ -117,7 +153,7 @@ class AppsFolderTest : WayneTest() {
         val page = compose.onRoot().fetchSemanticsNode().boundsInRoot.height
         assertTrue("Apps sit in the middle of the page: $middle of $page", middle / page in 0.45f..0.6f)
         savePicture("folder-3-apps")
-        tap("Edit")
+        tap(editButton)
         tap("Move apps")
         tap("Settings")
         see("Moving")
@@ -127,7 +163,7 @@ class AppsFolderTest : WayneTest() {
         assertEquals(listOf("com.android.settings", AppLauncher.ALARMS, AppLauncher.ALL_APPS), apps())
         tap("Done")
 
-        tap("Edit")
+        tap(editButton)
         tap("Remove apps")
         see("Always here")
         savePicture("remove-apps")
@@ -140,7 +176,7 @@ class AppsFolderTest : WayneTest() {
         assertEquals(listOf(AppLauncher.ALARMS, AppLauncher.ALL_APPS), apps())
         // Back steps out to the folder, then home.
         pressBack()
-        see("Edit")
+        see(editButton)
         assertEquals("Fewer apps, same middle", middle, middleOf("Alarms", "All Apps"), 2f)
         savePicture("folder-2-apps")
         pressBack()
@@ -153,22 +189,22 @@ class AppsFolderTest : WayneTest() {
         fun apps() = Prefs.tiles(ctx).first { it.id == "apps" }
 
         tap("Apps")
-        tap("Edit")
+        tap(editButton)
         tap("Add apps")
         tap("Alarms")
         pressBack()
         see("Save your changes?")
         savePicture("ask-to-save")
         tap("Don't save")
-        see("Edit")
+        see(editButton)
         assertEquals(listOf(AppLauncher.ALL_APPS), apps().packages)
 
-        tap("Edit")
+        tap(editButton)
         tap("Add a folder")
         pressBack()
-        see("Edit") // nothing changed: straight back
+        see(editButton) // nothing changed: straight back
 
-        tap("Edit")
+        tap(editButton)
         tap("Add a folder")
         tap("Choose apps")
         tap("Alarms")
@@ -196,7 +232,7 @@ class AppsFolderTest : WayneTest() {
         fun apps() = Prefs.tiles(ctx).first { it.id == "apps" }
 
         tap("Apps")
-        tap("Edit")
+        tap(editButton)
         savePicture("edit-folder")
         tap("Add a folder")
         compose.onNode(hasSetTextAction()).performTextReplacement("Extras")
@@ -227,7 +263,7 @@ class AppsFolderTest : WayneTest() {
 
         tap("Apps")
         tap("Extras")
-        tap("Edit")
+        tap(editButton)
         savePicture("edit-inner-folder")
         tap("Name and picture")
         compose.onNode(hasSetTextAction()).performTextReplacement("Other")
@@ -238,7 +274,7 @@ class AppsFolderTest : WayneTest() {
         assertHome()
 
         tap("Apps")
-        tap("Edit")
+        tap(editButton)
         tap("Remove apps")
         tap("Other")
         see("Remove Other?")
@@ -266,13 +302,13 @@ class AppsFolderTest : WayneTest() {
         tap("Apps")
         see(first)
         gone(last)
-        see("Edit")
+        see(editButton)
         see("1 new") // on the More button
         savePicture("folder-page-1")
         while (!exists(last)) tap("More  ›")
         gone(first)
         see("1 new") // on the app itself
-        see("Edit")
+        see(editButton)
         savePicture("folder-last-page")
         while (!exists(first)) tap("‹  Back")
         pressBack()

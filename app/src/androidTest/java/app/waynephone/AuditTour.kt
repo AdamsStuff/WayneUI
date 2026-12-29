@@ -227,8 +227,11 @@ class AuditTour : WayneTest() {
             tap("Messaging")
             tap("All Apps")
             shot("all-apps-${grid.label}")
-            tap("More  ›")
-            shot("all-apps-${grid.label}-page-2")
+            // The emulator's few apps can all fit on one page.
+            if (exists("More  ›")) {
+                tap("More  ›")
+                shot("all-apps-${grid.label}-page-2")
+            }
         }
         Prefs.setAppGrid(ctx, AppGrid.TWO_BY_FOUR)
         stop("phone") {

@@ -48,16 +48,14 @@ import androidx.compose.ui.unit.sp
 import app.waynephone.AppLauncher
 import app.waynephone.TileColor
 
-/** For family, mostly: easy to find when looked for, but plain, so it doesn't compete with the apps. */
+/** For family, mostly: easy to find when looked for, but plain, so it doesn't compete with the apps. Just a pencil, to leave room for the folder's name. */
 @Composable
 internal fun EditButton(onTap: () -> Unit) {
-    Row(
-        Modifier.height(56.dp).bigTap(RoundedCornerShape(16.dp), Color.Transparent, border = Palette.CardBorder, onTap = onTap).padding(horizontal = 16.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    Box(
+        Modifier.size(56.dp).bigTap(RoundedCornerShape(16.dp), Color.Transparent, border = Palette.CardBorder, onTap = onTap),
+        contentAlignment = Alignment.Center,
     ) {
-        Icon(Icons.Outlined.Edit, contentDescription = null, tint = Palette.Muted, modifier = Modifier.size(20.dp))
-        Text("Edit", color = Palette.Muted, fontSize = 20.sp)
+        Icon(Icons.Outlined.Edit, contentDescription = "Edit", tint = Palette.Muted, modifier = Modifier.size(28.dp))
     }
 }
 
@@ -69,7 +67,7 @@ private fun EditPage(title: String, hint: String?, onDone: () -> Unit, content: 
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 6.dp)) {
-            Text(title, color = Palette.Text, fontSize = 34.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            Box(Modifier.weight(1f).padding(end = 14.dp)) { OneLineName(title, Palette.Text, 34) }
             Box(
                 Modifier.height(56.dp).bigTap(RoundedCornerShape(18.dp), Palette.Accent, onTap = onDone).padding(horizontal = 24.dp),
                 contentAlignment = Alignment.Center,
@@ -191,8 +189,7 @@ private fun EditCell(pkg: String, look: EditLook, note: String?, modifier: Modif
             verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
         ) {
             AppIcon(pkg, 48.dp)
-            // One line when there's a note, so both fit in the shortest cell (~120 dp).
-            Text(label, color = Palette.Text, fontSize = 22.sp, lineHeight = 26.sp, fontWeight = FontWeight.Bold, maxLines = if (note == null) 2 else 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+            OneLineName(label, Palette.Text, 22)
             if (note != null) Text(note, color = if (picked) Palette.Blue else Palette.Muted, fontSize = 20.sp, lineHeight = 24.sp, fontWeight = if (picked) FontWeight.Bold else FontWeight.Normal, maxLines = 1)
         }
         if (look == EditLook.REMOVE) Box(

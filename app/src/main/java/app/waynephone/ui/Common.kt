@@ -12,6 +12,8 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Alarm
 import androidx.compose.material.icons.outlined.Apps
@@ -19,8 +21,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
@@ -32,7 +34,10 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -120,6 +125,17 @@ internal val LocalFolders = staticCompositionLocalOf<Map<String, Tile>> { emptyM
 
 /** The apps behind a folder's entry: one app, or everything in an inner folder. */
 internal fun Map<String, Tile>.appsIn(entry: String): List<String> = this[entry]?.allPackages() ?: listOf(entry)
+
+/** The name of an app or a folder, always on one line: it shrinks to fit, and is cut off only if it still doesn't fit at 12 sp. */
+@Composable
+internal fun OneLineName(text: String, color: Color, maxSp: Int, modifier: Modifier = Modifier, weight: FontWeight = FontWeight.Bold) {
+    BasicText(
+        text, modifier,
+        style = TextStyle(color = color, fontSize = maxSp.sp, fontWeight = weight, textAlign = TextAlign.Center),
+        maxLines = 1, overflow = TextOverflow.Ellipsis,
+        autoSize = TextAutoSize.StepBased(minFontSize = 12.sp, maxFontSize = maxSp.sp, stepSize = 0.5.sp),
+    )
+}
 
 /** The name of an app, or of a folder inside a folder. */
 @Composable
