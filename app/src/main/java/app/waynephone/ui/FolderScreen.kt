@@ -28,13 +28,18 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.waynephone.AppGrid
 import app.waynephone.AppLauncher
+import app.waynephone.Prefs
 import app.waynephone.Tile
 import app.waynephone.data.Unread
 import app.waynephone.data.groupUnread
@@ -159,13 +164,14 @@ fun AllNewScreen(now: Long, unread: List<Unread>, onOpen: (Unread) -> Unit) {
 }
 
 /**
- * Every app on the phone, two across, a page at a time with big Back / More buttons instead of
+ * Every app on the phone, as many to a page as family picked ([AppGrid]), a page at a time with big Back / More buttons instead of
  * scrolling (taps only). Opened from an "All Apps" entry in a folder or tile. WayneUI's own alarms
  * come first, in case he forgets that the time on home opens them. Search finds one by name.
  */
 @Composable
 fun AllAppsScreen(onApp: (String) -> Unit, onSearch: () -> Unit) {
     val context = LocalContext.current
+    val grid = remember { Prefs.appGrid(context) }
     val apps = remember { listOf(AppLauncher.ALARMS) + AppLauncher.installedApps(context).map { it.pkg } }
     Column(
         Modifier
@@ -179,14 +185,64 @@ fun AllAppsScreen(onApp: (String) -> Unit, onSearch: () -> Unit) {
             Text("All Apps", color = Palette.Text, fontSize = 40.sp, fontWeight = FontWeight.Bold, maxLines = 1, modifier = Modifier.weight(1f))
             SearchButton(onSearch)
         }
-        PagedApps(apps, emptyList(), onApp, Modifier.weight(1f), centered = true)
+        PagedApps(apps, emptyList(), onApp, Modifier.weight(1f), centered = true, grid = grid) { pkg, m ->
+            if (grid == AppGrid.TWO_BY_FOUR) AppCell(pkg, emptyList(), onApp, m) else SmallAppCell(pkg, grid, onApp, m)
+        }
     }
 }
 
 /**
- * Apps two across: all on one page when they fit, otherwise a page at a time with big Back / More
+ * One app in All Apps' smaller sizes. 2x6 rows are too short for a name under the icon, so it goes beside it.
+ * The icon gives way before the name does, and a name shrinks only when its longest word is wider than the button.
+ */
+@Composable
+private fun SmallAppCell(pkg: String, grid: AppGrid, onApp: (String) -> Unit, modifier: Modifier) {
+    val beside = grid == AppGrid.TWO_BY_SIX
+    val size = when (grid) {
+        AppGrid.THREE_BY_SIX -> 17
+        AppGrid.THREE_BY_FIVE -> 18
+        AppGrid.TWO_BY_SIX -> 21
+        else -> 22
+    }
+    val lineHeight = size + 3
+    val label = entryLabel(pkg)
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    BoxWithConstraints(
+        modifier
+            .bigTap(RoundedCornerShape(22.dp), Palette.Card, border = Palette.CardBorder) { onApp(pkg) }
+            .padding(horizontal = if (beside) 9.dp else 6.dp, vertical = 5.dp),
+        contentAlignment = if (beside) Alignment.CenterStart else Alignment.Center,
+    ) {
+        val icon = if (beside) 44.dp else (maxHeight - 2.dp - (2 * lineHeight).dp).coerceIn(28.dp, 46.dp)
+        val room = if (beside) maxWidth - icon - 8.dp else maxWidth
+        val style = TextStyle(fontSize = size.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.sp)
+        val fitted = remember(label, room, density) {
+            val widest = label.split(' ').maxOf { measurer.measure(it, style, softWrap = false, density = density).size.width }
+            val scale = (with(density) { room.toPx() } - 1f) / widest.coerceAtLeast(1)
+            (size * scale).coerceIn(14f, size.toFloat())
+        }
+        val name = @Composable {
+            Text(
+                label, color = Palette.Text, style = style, fontSize = fitted.sp, lineHeight = lineHeight.sp, maxLines = 2,
+                overflow = TextOverflow.Ellipsis, textAlign = if (beside) TextAlign.Start else TextAlign.Center,
+            )
+        }
+        if (beside) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            AppIcon(pkg, icon)
+            name()
+        } else Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            AppIcon(pkg, icon)
+            name()
+        }
+    }
+}
+
+/**
+ * Apps in a grid: all on one page when they fit, otherwise a page at a time with big Back / More
  * buttons. Those buttons say when something new is waiting on a page that isn't showing. [centered]
- * puts a page that isn't full in the middle of the space instead of at the top.
+ * puts a page that isn't full in the middle of the space instead of at the top. [grid] sets how many
+ * across and down; without it, two across and as many down as fit.
  */
 @Composable
 internal fun PagedApps(
@@ -196,6 +252,7 @@ internal fun PagedApps(
     modifier: Modifier = Modifier,
     pageState: MutableIntState = remember { mutableIntStateOf(0) },
     centered: Boolean = false,
+    grid: AppGrid? = null,
     cell: @Composable (String, Modifier) -> Unit = { pkg, m ->
         val inside = LocalFolders.current.appsIn(pkg)
         AppCell(pkg, unread.filter { it.pkg in inside }, onApp, m)
@@ -204,12 +261,14 @@ internal fun PagedApps(
     var page by pageState
     val folders = LocalFolders.current
     BoxWithConstraints(modifier.fillMaxWidth(), contentAlignment = if (centered) Alignment.Center else Alignment.TopStart) {
-        fun rowsIn(h: Dp) = ((h + 12.dp) / 132.dp).toInt().coerceAtLeast(1)
+        val columns = grid?.columns ?: 2
+        // A picked size keeps its rows unless the screen is so short that they'd be hard to tap.
+        fun rowsIn(h: Dp) = ((h + 12.dp) / (if (grid == null || grid == AppGrid.TWO_BY_FOUR) 132.dp else 84.dp)).toInt().coerceIn(1, grid?.rows ?: Int.MAX_VALUE)
         // Leave room for the Back / More buttons only when one page isn't enough.
-        val onePage = apps.size <= rowsIn(maxHeight) * 2
+        val onePage = apps.size <= rowsIn(maxHeight) * columns
         val gridHeight = if (onePage) maxHeight else maxHeight - 86.dp
-        val rows = if (onePage) (apps.size + 1) / 2 else rowsIn(gridHeight)
-        val perPage = (rows * 2).coerceAtLeast(1)
+        val rows = if (onePage) (apps.size + columns - 1) / columns else rowsIn(gridHeight)
+        val perPage = (rows * columns).coerceAtLeast(1)
         val pages = ((apps.size + perPage - 1) / perPage).coerceAtLeast(1)
         val current = page.coerceIn(0, pages - 1)
         val cellHeight = ((gridHeight - 12.dp * (rows - 1)) / rows.coerceAtLeast(1)).coerceAtMost(190.dp)
@@ -217,10 +276,10 @@ internal fun PagedApps(
             if (onePage) Modifier else Modifier.height(maxHeight).padding(bottom = 86.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp, if (centered) Alignment.CenterVertically else Alignment.Top),
         ) {
-            apps.drop(current * perPage).take(perPage).chunked(2).forEach { pair ->
+            apps.drop(current * perPage).take(perPage).chunked(columns).forEach { inRow ->
                 Row(Modifier.fillMaxWidth().height(cellHeight), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    pair.forEach { pkg -> cell(pkg, Modifier.weight(1f).fillMaxHeight()) }
-                    if (pair.size == 1) Spacer(Modifier.weight(1f))
+                    inRow.forEach { pkg -> cell(pkg, Modifier.weight(1f).fillMaxHeight()) }
+                    repeat(columns - inRow.size) { Spacer(Modifier.weight(1f)) }
                 }
             }
         }

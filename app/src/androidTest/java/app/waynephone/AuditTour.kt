@@ -222,6 +222,15 @@ class AuditTour : WayneTest() {
             compose.onNode(hasSetTextAction()).performTextInput("ess")
             shot("search-one")
         }
+        for (grid in AppGrid.entries) stop("all-apps-${grid.label}") {
+            Prefs.setAppGrid(ctx, grid)
+            tap("Messaging")
+            tap("All Apps")
+            shot("all-apps-${grid.label}")
+            tap("More  ›")
+            shot("all-apps-${grid.label}-page-2")
+        }
+        Prefs.setAppGrid(ctx, AppGrid.TWO_BY_FOUR)
         stop("phone") {
             arrive()
             tap("Phone")

@@ -177,4 +177,10 @@ object Prefs {
     fun setTheme(c: Context, t: app.waynephone.ui.Theme) {
         p(c).edit().putString("theme", t.name).apply()
     }
+
+    /** How many apps a page of All Apps shows. */
+    fun appGrid(c: Context): AppGrid = AppGrid.from(p(c).getString("appGrid", null))
+    fun setAppGrid(c: Context, g: AppGrid) {
+        p(c).edit().putString("appGrid", g.name).apply()
+    }
 }
