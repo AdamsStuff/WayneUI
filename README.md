@@ -14,6 +14,7 @@ messages and missed calls shown front and center so they don't get lost in the n
   his alarms off, or back on (the ones that were on before), and asks first. While an alarm rings, the way to its Stop button takes its place.
 - **Nothing new:** the calendar shows the next 3 events.
 - **Tap the time** (or **Alarms**, first in All Apps; it can also be added to a folder like any app) for WayneUI's own Alarms and Timer page (up to six alarms, each with any name you type, once a day or every few hours: "Every 4 hours, 8 AM to 8 PM" counts as one and switches on and off as one); a ringing alarm shows a big Stop button over the lock screen.
+- **All Apps size:** 2x4 (as it starts), 2x5, 2x6, 3x5 or 3x6 apps on a page, picked under **All Apps size** in Home Screen Configuration.
 - **Search** (in All Apps): type part of an app's name and tap it.
 - **Quick Settings:** Wi-Fi, internet, ringer, Do Not Disturb and airplane mode in plain words.
   Yellow rows are problems; tapping fixes them, or opens Android's own switch where apps aren't

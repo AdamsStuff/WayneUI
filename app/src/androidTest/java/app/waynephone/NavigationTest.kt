@@ -205,6 +205,25 @@ class NavigationTest : WayneTest() {
     }
 
     @Test
+    fun allAppsSizeFromSetup() {
+        val apps = 1 + AppLauncher.installedApps(ctx).size
+        tapDate()
+        see("Done")
+        tap("All Apps size")
+        for (g in AppGrid.entries) see("${g.label} (${g.perPage} apps)")
+        tap("3x5 (15 apps)")
+        assertEquals(AppGrid.THREE_BY_FIVE, Prefs.appGrid(ctx))
+        pressHome()
+        tap("Messaging")
+        tap("All Apps")
+        if (apps > 15) see("1 of ${(apps + 14) / 15}")
+        tap("Alarms")
+        see("No alarms set")
+        pressBack()
+        assertHome()
+    }
+
+    @Test
     fun alarmsFromAllApps() {
         tap("Messaging")
         tap("All Apps")

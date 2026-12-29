@@ -66,6 +66,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
+import app.waynephone.AppGrid
 import app.waynephone.AppInfo
 import app.waynephone.AppLauncher
 import app.waynephone.BuildConfig
@@ -212,6 +213,7 @@ fun SetupScreen(
     }
 
     var logOn by remember { mutableStateOf(ActivityLog.isOn(context)) }
+    var appGrid by remember { mutableStateOf(Prefs.appGrid(context)) }
     var sharingLog by remember { mutableStateOf(false) }
     var logFailed by remember { mutableStateOf(false) }
 
@@ -293,6 +295,7 @@ fun SetupScreen(
             }
             MenuRow("Weather", where) { page = SetupPage.WEATHER }
         }
+        item { MenuRow("All Apps size", "${appGrid.label}: ${appGrid.perPage} apps on a page") { page = SetupPage.APP_GRID } }
         item { MenuRow("Theme", Palette.theme.label) { page = SetupPage.THEME } }
         item { MenuRow("Background photo", if (HomePhoto.image != null) "On" else "Off") { page = SetupPage.PHOTO } }
 
@@ -591,6 +594,18 @@ fun SetupScreen(
             }
         }
             }
+            SetupPage.APP_GRID -> {
+        item {
+            Text(
+                "How many apps All Apps shows on each page: across, then down. More apps means fewer pages, but smaller buttons. " +
+                    "The 3-across sizes also have smaller names.",
+                color = Palette.Muted, fontSize = 15.sp,
+            )
+        }
+        item {
+            Choices(AppGrid.entries.map { it to "${it.label} (${it.perPage} apps)" }, appGrid) { appGrid = it; Prefs.setAppGrid(context, it) }
+        }
+            }
             SetupPage.THEME -> {
         item {
             Choices(Theme.entries.map { it to it.label }, Palette.theme) { Palette.theme = it; Prefs.setTheme(context, it) }
@@ -751,6 +766,7 @@ private enum class SetupPage(val title: String) {
     WARNINGS("Settings Warnings"),
     VPN("VPN"),
     WEATHER("Weather"),
+    APP_GRID("All Apps size"),
     THEME("Theme"),
     PHOTO("Background photo"),
     BACKUP("Save or load setup"),
