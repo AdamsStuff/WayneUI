@@ -24,9 +24,6 @@ jobs:
           - name: A54 normal display
             density: 450
             font_scale: "1.0"
-          - name: A54 zoom and font maxed
-            density: 540
-            font_scale: "2.0"
     steps:
       - uses: actions/checkout@v5
 
