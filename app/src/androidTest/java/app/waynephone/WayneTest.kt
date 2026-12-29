@@ -120,6 +120,9 @@ abstract class WayneTest(
     /** The green Call button on a missed call (an icon on home, so matched by its description). */
     protected val callButton: SemanticsMatcher get() = androidx.compose.ui.test.hasContentDescription("Call") and hasClickAction()
 
+    /** The pencil in a folder's corner (no word on it, so matched by its description). */
+    protected val editButton: SemanticsMatcher get() = androidx.compose.ui.test.hasContentDescription("Edit") and hasClickAction()
+
     protected fun exists(m: SemanticsMatcher) = compose.onAllNodes(m).fetchSemanticsNodes().isNotEmpty()
     protected fun exists(text: String) = exists(hasText(text))
 

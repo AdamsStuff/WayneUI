@@ -7,7 +7,7 @@ messages and missed calls shown front and center so they don't get lost in the n
   called (and "See all" when there are more); the next calendar event; and big tiles.
 - **Tiles** open one app or a folder of apps. It starts with Settings, Apps
   (All Apps, plus whatever you add), Phone and Messaging
-  (WhatsApp, Text messages, Messenger: the ones installed). The small **Edit** button in any folder adds, moves and removes apps, and makes folders inside it; change them in Home Screen Configuration.
+  (WhatsApp, Text messages, Messenger: the ones installed). The small pencil button in any folder adds, moves and removes apps, and makes folders inside it; change them in Home Screen Configuration.
 - **Phone page** (the Phone tile): Favorites (up to 6 people), Recent, Keypad and Contacts, as tabs
   at the bottom. Every call asks "Call Linda?" first.
 - **Alarm bar:** always under the clock. "Alarms on" with when the next one rings, or a yellow "Alarms off". Tapping it turns all

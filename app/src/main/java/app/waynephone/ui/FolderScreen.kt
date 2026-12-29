@@ -2,6 +2,7 @@ package app.waynephone.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -28,11 +29,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -47,7 +44,7 @@ import java.time.ZoneId
 
 /**
  * A folder tile opened: its apps (and folders inside it) as big rows, each saying whether anything is new. With [onEdit],
- * a small "Edit" button sits in the top corner (add, move and remove apps: EditFolder.kt).
+ * a small pencil button sits in the top corner (add, move and remove apps: EditFolder.kt).
  */
 @Composable
 fun FolderScreen(tile: Tile, unread: List<Unread>, onApp: (String) -> Unit, onEdit: (() -> Unit)? = null, page: MutableIntState = remember { mutableIntStateOf(0) }) {
@@ -64,7 +61,7 @@ fun FolderScreen(tile: Tile, unread: List<Unread>, onApp: (String) -> Unit, onEd
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp), modifier = Modifier.padding(start = 6.dp)) {
             Icon(tile.icon.vector(), contentDescription = null, tint = colors.mark, modifier = Modifier.size(40.dp))
-            Text(tile.label, color = Palette.Text, fontSize = 40.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            Box(Modifier.weight(1f)) { OneLineName(tile.label, Palette.Text, 40) }
             if (onEdit != null) EditButton(onEdit)
         }
         // One column of big rows while they fit; otherwise two across, with pages like All Apps. Nothing scrolls.
@@ -99,7 +96,7 @@ private fun AppRow(pkg: String, mine: List<Unread>, onApp: (String) -> Unit) {
     ) {
         AppIcon(pkg, 64.dp)
         Column(Modifier.weight(1f)) {
-            Text(label, color = Palette.Text, fontSize = 30.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            OneLineName(label, Palette.Text, 30)
             Text(
                 if (pkg == AppLauncher.ALARMS) "Alarms and timer" else newLine(mine), color = if (mine.isEmpty()) Palette.Muted else Palette.Accent,
                 fontSize = 21.sp, fontWeight = if (mine.isEmpty()) FontWeight.Normal else FontWeight.Bold,
@@ -120,9 +117,8 @@ private fun AppCell(pkg: String, mine: List<Unread>, onApp: (String) -> Unit, mo
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
     ) {
-        // Sized so a two-line name ("Text messages") fits in the shortest cell (~120 dp).
         AppIcon(pkg, 48.dp)
-        Text(label, color = Palette.Text, fontSize = 22.sp, lineHeight = 26.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+        OneLineName(label, Palette.Text, 22)
         if (mine.isNotEmpty()) Text("${mine.size} new", color = Palette.Accent, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1)
     }
 }
@@ -191,49 +187,19 @@ fun AllAppsScreen(onApp: (String) -> Unit, onSearch: () -> Unit) {
     }
 }
 
-/**
- * One app in All Apps' smaller sizes. 2x6 rows are too short for a name under the icon, so it goes beside it.
- * The icon gives way before the name does, and a name shrinks only when its longest word is wider than the button.
- */
+/** One app in All Apps' smaller sizes: the icon gives way to a short row, and the name shrinks to stay on one line. */
 @Composable
 private fun SmallAppCell(pkg: String, grid: AppGrid, onApp: (String) -> Unit, modifier: Modifier) {
-    val beside = grid == AppGrid.TWO_BY_SIX
-    val size = when (grid) {
-        AppGrid.THREE_BY_SIX -> 17
-        AppGrid.THREE_BY_FIVE -> 18
-        AppGrid.TWO_BY_SIX -> 21
-        else -> 22
-    }
-    val lineHeight = size + 3
-    val label = entryLabel(pkg)
-    val measurer = rememberTextMeasurer()
-    val density = LocalDensity.current
     BoxWithConstraints(
         modifier
             .bigTap(RoundedCornerShape(22.dp), Palette.Card, border = Palette.CardBorder) { onApp(pkg) }
-            .padding(horizontal = if (beside) 9.dp else 6.dp, vertical = 5.dp),
-        contentAlignment = if (beside) Alignment.CenterStart else Alignment.Center,
+            .padding(horizontal = 6.dp, vertical = 5.dp),
+        contentAlignment = Alignment.Center,
     ) {
-        val icon = if (beside) 44.dp else (maxHeight - 2.dp - (2 * lineHeight).dp).coerceIn(28.dp, 46.dp)
-        val room = if (beside) maxWidth - icon - 8.dp else maxWidth
-        val style = TextStyle(fontSize = size.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.sp)
-        val fitted = remember(label, room, density) {
-            val widest = label.split(' ').maxOf { measurer.measure(it, style, softWrap = false, density = density).size.width }
-            val scale = (with(density) { room.toPx() } - 1f) / widest.coerceAtLeast(1)
-            (size * scale).coerceIn(14f, size.toFloat())
-        }
-        val name = @Composable {
-            Text(
-                label, color = Palette.Text, style = style, fontSize = fitted.sp, lineHeight = lineHeight.sp, maxLines = 2,
-                overflow = TextOverflow.Ellipsis, textAlign = if (beside) TextAlign.Start else TextAlign.Center,
-            )
-        }
-        if (beside) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        val icon = (maxHeight - 30.dp).coerceIn(28.dp, 46.dp)
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
             AppIcon(pkg, icon)
-            name()
-        } else Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            AppIcon(pkg, icon)
-            name()
+            OneLineName(entryLabel(pkg), Palette.Text, if (grid.columns == 2) 22 else 18)
         }
     }
 }
