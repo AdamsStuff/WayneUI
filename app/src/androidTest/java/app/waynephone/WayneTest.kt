@@ -45,7 +45,6 @@ abstract class WayneTest(
 ) {
     protected val instrumentation: Instrumentation = InstrumentationRegistry.getInstrumentation()
     protected val ctx: Context = instrumentation.targetContext
-    private val variant = InstrumentationRegistry.getArguments().getString("variant") ?: "A"
     protected val device: UiDevice = UiDevice.getInstance(instrumentation)
 
     /** Extra on-phone settings to save before WayneUI starts. */
@@ -55,7 +54,7 @@ abstract class WayneTest(
         override fun before() {
             shell("input keyevent KEYCODE_WAKEUP")
             shell("wm dismiss-keyguard")
-            if (variant != "D") shell("cmd package set-home-activity ${ctx.packageName}/.MainActivity")
+            shell("cmd package set-home-activity ${ctx.packageName}/.MainActivity")
             shell("cmd notification ${if (listener) "allow" else "disallow"}_listener ${ctx.packageName}/${ctx.packageName}.data.UnreadListener")
             ctx.getSharedPreferences("wayne", Context.MODE_PRIVATE).edit().clear().commit()
             ctx.getSharedPreferences("wayne_kept", Context.MODE_PRIVATE).edit().clear().commit()
@@ -93,10 +92,8 @@ abstract class WayneTest(
     @After
     fun tearDown() {
         normalRinger()
-        android.util.Log.i("TRIAL", "teardown $variant")
-        if (variant in "BC") shell("cmd package set-home-activity com.google.android.apps.nexuslauncher/.NexusLauncherActivity")
-        if (variant in "AC") device.pressHome()
-        android.util.Log.i("TRIAL", "teardown done")
+        // End on Home: closing a Home app that's in front otherwise waits ~45 s for it to finish.
+        device.pressHome()
     }
 
     // ---- Helpers ----
