@@ -17,6 +17,8 @@ import androidx.compose.ui.test.click
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.espresso.intent.Intents.intending
+import androidx.test.espresso.intent.matcher.ComponentNameMatchers.hasPackageName
+import androidx.test.espresso.intent.matcher.IntentMatchers.hasComponent
 import androidx.test.espresso.intent.matcher.IntentMatchers.isInternal
 import androidx.test.espresso.intent.rule.IntentsRule
 import androidx.test.platform.app.InstrumentationRegistry
@@ -24,6 +26,7 @@ import androidx.test.uiautomator.UiDevice
 import app.waynephone.data.Unread
 import app.waynephone.data.UnreadStore
 import app.waynephone.ui.SETUP_TAPS
+import org.hamcrest.Matchers.anyOf
 import org.hamcrest.Matchers.not
 import org.junit.After
 import org.junit.Before
@@ -85,15 +88,15 @@ abstract class WayneTest(
     @Before
     fun stubOtherApps() {
         // Anything that would open another app (dialer, clock, Settings panels) is answered
-        // straight away instead, and recorded for intended(...) checks.
-        intending(not(isInternal())).respondWith(Instrumentation.ActivityResult(Activity.RESULT_OK, null))
+        // straight away instead, and recorded for intended(...) checks. Not the test library's own
+        // blank screen, though: it opens that to close WayneUI, and waits 45 s if it never comes up.
+        val testLibrary = hasComponent(hasPackageName(instrumentation.context.packageName))
+        intending(not(anyOf(isInternal(), testLibrary))).respondWith(Instrumentation.ActivityResult(Activity.RESULT_OK, null))
     }
 
     @After
     fun tearDown() {
         normalRinger()
-        // End on Home: closing a Home app that's in front otherwise waits ~45 s for it to finish.
-        device.pressHome()
     }
 
     // ---- Helpers ----
