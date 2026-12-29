@@ -63,7 +63,8 @@ fun FolderScreen(tile: Tile, unread: List<Unread>, onApp: (String) -> Unit, onEd
             if (onEdit != null) EditButton(onEdit)
         }
         // One column of big rows while they fit; otherwise two across, with pages like All Apps. Nothing scrolls.
-        BoxWithConstraints(Modifier.weight(1f, fill = false)) {
+        // Few or many, they sit in the middle of the space under the title.
+        BoxWithConstraints(Modifier.weight(1f, fill = onEdit != null).fillMaxWidth(), contentAlignment = Alignment.Center) {
             val n = tile.packages.size
             if (n == 0) Text("No apps here yet.", color = Palette.Soft, fontSize = 24.sp, modifier = Modifier.padding(horizontal = 6.dp))
             val listHeight = 104.dp * n + 14.dp * (n - 1).coerceAtLeast(0)
@@ -74,7 +75,7 @@ fun FolderScreen(tile: Tile, unread: List<Unread>, onApp: (String) -> Unit, onEd
                         AppRow(pkg, unread.filter { it.pkg in apps }, onApp)
                     }
                 }
-            } else PagedApps(tile.packages, unread, onApp, pageState = page)
+            } else PagedApps(tile.packages, unread, onApp, pageState = page, centered = true)
         }
     }
 }
@@ -178,13 +179,14 @@ fun AllAppsScreen(onApp: (String) -> Unit, onSearch: () -> Unit) {
             Text("All Apps", color = Palette.Text, fontSize = 40.sp, fontWeight = FontWeight.Bold, maxLines = 1, modifier = Modifier.weight(1f))
             SearchButton(onSearch)
         }
-        PagedApps(apps, emptyList(), onApp, Modifier.weight(1f))
+        PagedApps(apps, emptyList(), onApp, Modifier.weight(1f), centered = true)
     }
 }
 
 /**
  * Apps two across: all on one page when they fit, otherwise a page at a time with big Back / More
- * buttons. Those buttons say when something new is waiting on a page that isn't showing.
+ * buttons. Those buttons say when something new is waiting on a page that isn't showing. [centered]
+ * puts a page that isn't full in the middle of the space instead of at the top.
  */
 @Composable
 internal fun PagedApps(
@@ -193,6 +195,7 @@ internal fun PagedApps(
     onApp: (String) -> Unit,
     modifier: Modifier = Modifier,
     pageState: MutableIntState = remember { mutableIntStateOf(0) },
+    centered: Boolean = false,
     cell: @Composable (String, Modifier) -> Unit = { pkg, m ->
         val inside = LocalFolders.current.appsIn(pkg)
         AppCell(pkg, unread.filter { it.pkg in inside }, onApp, m)
@@ -200,7 +203,7 @@ internal fun PagedApps(
 ) {
     var page by pageState
     val folders = LocalFolders.current
-    BoxWithConstraints(modifier.fillMaxWidth()) {
+    BoxWithConstraints(modifier.fillMaxWidth(), contentAlignment = if (centered) Alignment.Center else Alignment.TopStart) {
         fun rowsIn(h: Dp) = ((h + 12.dp) / 132.dp).toInt().coerceAtLeast(1)
         // Leave room for the Back / More buttons only when one page isn't enough.
         val onePage = apps.size <= rowsIn(maxHeight) * 2
@@ -210,7 +213,10 @@ internal fun PagedApps(
         val pages = ((apps.size + perPage - 1) / perPage).coerceAtLeast(1)
         val current = page.coerceIn(0, pages - 1)
         val cellHeight = ((gridHeight - 12.dp * (rows - 1)) / rows.coerceAtLeast(1)).coerceAtMost(190.dp)
-        Column(if (onePage) Modifier else Modifier.height(maxHeight), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(
+            if (onePage) Modifier else Modifier.height(maxHeight).padding(bottom = 86.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp, if (centered) Alignment.CenterVertically else Alignment.Top),
+        ) {
             apps.drop(current * perPage).take(perPage).chunked(2).forEach { pair ->
                 Row(Modifier.fillMaxWidth().height(cellHeight), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     pair.forEach { pkg -> cell(pkg, Modifier.weight(1f).fillMaxHeight()) }
