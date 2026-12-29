@@ -440,7 +440,7 @@ object ActivityLog {
             appendLine()
             appendLine("The phone now:")
             phone(c).forEach { (what, value) -> appendLine("  $what: $value") }
-            AlarmStore.alarms(c).forEach { appendLine("  Alarm ${it.slot + 1}: ${RingService.timeOf(it)}, ${it.days.label.lowercase()}, ${if (it.on) "on" else "off"}") }
+            AlarmStore.alarms(c).forEach { appendLine("  Alarm ${it.slot + 1}: ${AlarmMath.summary(it)}, ${if (it.on) "on" else "off"}") }
             appendLine()
             LogText.merge(lines).forEach { appendLine(it) }
         }

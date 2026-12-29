@@ -86,6 +86,7 @@ private enum class ClockTab { ALARMS, TIMER }
 private sealed interface AlarmStep {
     data class Edit(val alarm: WayneAlarm, val isNew: Boolean) : AlarmStep
     data class TypeName(val alarm: WayneAlarm, val isNew: Boolean) : AlarmStep
+    data class Repeat(val alarm: WayneAlarm, val isNew: Boolean) : AlarmStep
     data class ConfirmOff(val alarm: WayneAlarm) : AlarmStep
     data class ConfirmDelete(val alarm: WayneAlarm) : AlarmStep
     data class Saved(val alarm: WayneAlarm) : AlarmStep
@@ -137,10 +138,12 @@ fun ClockScreen(now: Long, onHome: () -> Unit = {}) {
             is AlarmStep.Edit -> AlarmEditor(
                 s.alarm, s.isNew, orange,
                 onName = { step = AlarmStep.TypeName(it, s.isNew) },
+                onRepeat = { step = AlarmStep.Repeat(it, s.isNew) },
                 onSave = { AlarmStore.save(context, it); step = AlarmStep.Saved(it) },
                 onDelete = { step = AlarmStep.ConfirmDelete(s.alarm) },
             )
             is AlarmStep.TypeName -> NamePage(s.alarm, orange) { name -> step = AlarmStep.Edit(s.alarm.copy(name = name), s.isNew) }
+            is AlarmStep.Repeat -> RepeatPage(s.alarm, orange) { step = AlarmStep.Edit(it, s.isNew) }
             is AlarmStep.ConfirmOff -> Confirm(
                 "Turn off ${nameOrThis(s.alarm)}?", "It won't ring until it's turned on again.",
                 yes = "Turn off", no = "Keep it on", orange,
@@ -148,14 +151,14 @@ fun ClockScreen(now: Long, onHome: () -> Unit = {}) {
                 onNo = { step = null },
             )
             is AlarmStep.ConfirmDelete -> Confirm(
-                "Delete ${nameOrThis(s.alarm)}?", "${RingService.timeOf(s.alarm)}, ${s.alarm.days.label.lowercase()}. It won't ring again.",
+                "Delete ${nameOrThis(s.alarm)}?", "${AlarmMath.summary(s.alarm)}. It won't ring again.",
                 yes = "Delete", no = "Keep it", orange,
                 onYes = { AlarmStore.delete(context, s.alarm.slot); step = null },
                 onNo = { step = AlarmStep.Edit(s.alarm, isNew = false) },
             )
             is AlarmStep.Saved -> {
                 LaunchedEffect(s) { delay(2_500); step = null }
-                Done(Icons.Outlined.Alarm, orange.mark, "Alarm saved", (if (s.alarm.named) "${s.alarm.name}\n" else "") + "${RingService.timeOf(s.alarm)}, ${s.alarm.days.label.lowercase()}")
+                Done(Icons.Outlined.Alarm, orange.mark, "Alarm saved", (if (s.alarm.named) "${s.alarm.name}\n" else "") + AlarmMath.summary(s.alarm))
             }
             null -> {
                 ClockHeader(now)
@@ -234,7 +237,7 @@ private fun ColumnScope.AlarmsTab(
             else -> {
                 val at = AlarmMath.next(next, ZonedDateTime.now(zone))
                 val day = TimeText.day(at.toLocalDate(), ZonedDateTime.now(zone).toLocalDate()).let { if (it == "Today" || it == "Tomorrow") it.lowercase() else it }
-                "Next: ${if (next.named) "${next.name}, " else ""}$day ${RingService.timeOf(next)}"
+                "Next: ${if (next.named) "${next.name}, " else ""}$day ${TimeText.time(at.toLocalTime())}"
             }
         }
         Text(line, color = Palette.Soft, fontSize = 22.sp, fontWeight = FontWeight.Bold, lineHeight = 27.sp, modifier = Modifier.padding(horizontal = 6.dp))
@@ -287,14 +290,18 @@ private fun AlarmRow(a: WayneAlarm, orange: Palette.TileColors, short: Boolean, 
         Column(
             Modifier.weight(1f).bigTap(RoundedCornerShape(18.dp), Color.Transparent) { onOpen() }.padding(horizontal = 16.dp, vertical = if (short) 4.dp else 10.dp),
         ) {
-            Row(verticalAlignment = Alignment.Bottom) {
+            if (a.repeats) {
+                Text(AlarmMath.everyText(a), color = ink, fontSize = if (short) 26.sp else 28.sp, fontWeight = FontWeight.Bold, lineHeight = 34.sp, maxLines = 1)
+            } else Row(verticalAlignment = Alignment.Bottom) {
                 Text("%d:%02d".format((a.hour + 11) % 12 + 1, a.minute), color = ink, fontSize = if (short) 30.sp else 34.sp, fontWeight = FontWeight.Bold, lineHeight = if (short) 34.sp else 36.sp)
                 Text(if (a.hour < 12) "AM" else "PM", color = ink, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 6.dp, bottom = 3.dp))
                 // Shorter rows, for more than three alarms: the days go beside the time.
                 if (short) Text(a.days.label, color = Palette.Muted, fontSize = 20.sp, maxLines = 1, modifier = Modifier.padding(start = 10.dp, bottom = 3.dp))
             }
-            Text(a.name, color = ink, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, lineHeight = if (short) 26.sp else TextUnit.Unspecified)
-            if (!short) Text(a.days.label, color = Palette.Muted, fontSize = 20.sp)
+            // A repeating alarm's hours, in place of "Alarm" when it has no name and in place of the days when it has.
+            val hours = if (a.repeats) AlarmMath.hours(a).replaceFirstChar { it.uppercase() } else null
+            Text(if (a.named || hours == null) a.name else hours, color = ink, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, lineHeight = if (short) 26.sp else TextUnit.Unspecified)
+            if (!short) Text(if (a.named && hours != null) hours + (if (a.days == AlarmDays.EVERY_DAY) "" else ", ${a.days.label.lowercase()}") else a.days.label, color = Palette.Muted, fontSize = 20.sp, maxLines = 2)
         }
         val shape = RoundedCornerShape(16.dp)
         Text(
@@ -315,6 +322,7 @@ private fun ColumnScope.AlarmEditor(
     isNew: Boolean,
     orange: Palette.TileColors,
     onName: (WayneAlarm) -> Unit,
+    onRepeat: (WayneAlarm) -> Unit,
     onSave: (WayneAlarm) -> Unit,
     onDelete: () -> Unit,
 ) {
@@ -337,17 +345,10 @@ private fun ColumnScope.AlarmEditor(
             Choice("PM", a.hour >= 12, orange, Modifier.weight(1f)) { if (a.hour < 12) a = a.copy(hour = a.hour + 12) }
         }
     }
-    Row(
-        Modifier.fillMaxWidth().heightIn(min = 72.dp).bigTap(RoundedCornerShape(18.dp), Palette.Card, border = Palette.CardBorder) { onName(a) }
-            .padding(horizontal = 18.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        if (a.named) {
-            Text(a.name, color = Palette.Text, fontSize = 24.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-            Text("Change", color = orange.mark, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-        } else {
-            Text("Add a name", color = orange.mark, fontSize = 24.sp, fontWeight = FontWeight.Bold)
-        }
+    // Side by side, so the page still fits: each opens a page of its own.
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        PageButton(if (a.named) a.name else "Add a name", orange, Modifier.weight(1f)) { onName(a) }
+        PageButton(if (a.repeats) AlarmMath.everyText(a) else "Once a day", orange, Modifier.weight(1f)) { onRepeat(a) }
     }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         AlarmDays.entries.forEach { d -> Choice(d.label, a.days == d, orange, Modifier.weight(1f), small = true) { a = a.copy(days = d) } }
@@ -355,6 +356,84 @@ private fun ColumnScope.AlarmEditor(
     Spacer(Modifier.weight(1f))
     BigButton("Save alarm", orange.mark, orange.border, Palette.Bg) { onSave(a.copy(on = true)) }
     if (!isNew) BigButton("Delete alarm", Palette.Bg, Palette.CardBorder, Palette.Danger) { onDelete() }
+}
+
+/** A choice on the alarm page that's made on another page. */
+@Composable
+private fun PageButton(text: String, orange: Palette.TileColors, modifier: Modifier, onTap: () -> Unit) {
+    Box(
+        modifier.height(72.dp).bigTap(RoundedCornerShape(18.dp), Palette.Card, border = Palette.CardBorder) { onTap() }.padding(horizontal = 10.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(text, color = orange.mark, fontSize = 21.sp, lineHeight = 25.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+/** Once a day, or every few hours from the alarm's time until a last ring. */
+@Composable
+private fun ColumnScope.RepeatPage(alarm: WayneAlarm, orange: Palette.TileColors, onDone: (WayneAlarm) -> Unit) {
+    var a by remember { mutableStateOf(alarm) }
+    // From the first ring to the last, in hours; at first a waking day. Kept while the hours apart change.
+    var span by remember { mutableIntStateOf(if (alarm.repeats) alarm.every * (alarm.rings - 1) else 12) }
+    fun every(hours: Int) { a = AlarmMath.repeating(a, hours, span) }
+    fun rings(n: Int) { a = a.copy(rings = n); span = a.every * (n - 1) }
+    Title("How often", Icons.Outlined.Alarm, orange.mark)
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Choice("Once a day", !a.repeats, orange, Modifier.weight(1f), small = true) { every(0) }
+        Choice("Every few hours", a.repeats, orange, Modifier.weight(1f), small = true) { if (!a.repeats) every(4) }
+    }
+    if (a.repeats) {
+        Column(
+            Modifier.fillMaxWidth().background(Palette.AlarmPanel, RoundedCornerShape(22.dp))
+                .border(2.dp, Palette.AlarmPanelLine, RoundedCornerShape(22.dp)).padding(horizontal = 14.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            val times = AlarmMath.ringsOn(a, LocalDate.EPOCH).map { TimeText.time(it.toLocalTime()) }
+            Stepper(a.every.toString(), if (a.every == 1) "hour apart" else "hours apart", orange,
+                onLess = { if (a.every > 1) every(a.every - 1) },
+                onMore = { if (a.every < AlarmMath.EVERY_MAX) every(a.every + 1) })
+            Stepper(times.last(), "last ring", orange, valueSp = 30,
+                onLess = { if (a.rings > 2) rings(a.rings - 1) },
+                onMore = { if (a.rings < AlarmMath.maxRings(a.every)) rings(a.rings + 1) })
+            Text(
+                if (times.size > 8) "Rings ${times.size} times, from ${times.first()} to ${times.last()}" else "Rings at ${times.dropLast(1).joinToString(", ")} and ${times.last()}",
+                color = Palette.Text, fontSize = 22.sp, lineHeight = 28.sp,
+            )
+        }
+    } else {
+        Text("Rings at ${RingService.timeOf(a)}", color = Palette.Soft, fontSize = 24.sp, modifier = Modifier.padding(horizontal = 6.dp))
+    }
+    Spacer(Modifier.weight(1f))
+    BigButton("Done", orange.mark, orange.border, Palette.Bg) { onDone(a) }
+}
+
+/**
+ * Tapping the alarm bar on home: all alarms off or back on, saying which. Off is the careful one, so there
+ * the big bright button keeps them on.
+ */
+@Composable
+fun AlarmSwitchScreen(turnOn: Boolean, onDone: () -> Unit) {
+    val context = LocalContext.current
+    val orange = Palette.tile(TileColor.ORANGE)
+    val list = remember(turnOn) {
+        (if (turnOn) AlarmStore.toTurnOn(context) else AlarmStore.alarms(context).filter { it.on }).sortedBy { it.minuteOfDay }
+            .joinToString("\n") { a ->
+                val time = if (a.repeats) AlarmMath.everyText(a) else RingService.timeOf(a)
+                if (a.named) "${a.name}, ${if (a.repeats) time.lowercase() else time}" else time
+            }
+    }
+    Column(
+        Modifier.fillMaxSize().background(Palette.Ground).systemBarsPadding().padding(horizontal = 18.dp, vertical = 18.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        if (turnOn) Confirm(
+            "Turn alarms on?", list, yes = "Turn on", no = "Keep them off", orange,
+            onYes = { AlarmStore.allOn(context); onDone() }, onNo = onDone, brightYes = true,
+        ) else Confirm(
+            "Turn alarms off?", "These won't ring until you turn them on again:\n\n$list", yes = "Turn off", no = "Keep them on", orange,
+            onYes = { AlarmStore.allOff(context); onDone() }, onNo = onDone,
+        )
+    }
 }
 
 @Composable
@@ -392,15 +471,20 @@ private fun nameOrThis(a: WayneAlarm) = if (a.named) a.name else "this alarm"
 @Composable
 private fun ColumnScope.Confirm(
     question: String, detail: String, yes: String, no: String, orange: Palette.TileColors,
-    onYes: () -> Unit, onNo: () -> Unit,
+    onYes: () -> Unit, onNo: () -> Unit, brightYes: Boolean = false,
 ) {
     Spacer(Modifier.weight(1f))
     Text(question, color = Palette.Text, fontSize = 34.sp, fontWeight = FontWeight.Bold, lineHeight = 40.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
     Text(detail, color = Palette.Soft, fontSize = 24.sp, lineHeight = 30.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
     Spacer(Modifier.weight(1f))
     // The safe answer is the big bright one.
-    BigButton(no, orange.mark, orange.border, Palette.Bg) { onNo() }
-    BigButton(yes, Palette.Bg, Palette.CardBorder, Palette.Danger) { onYes() }
+    if (brightYes) {
+        BigButton(yes, orange.mark, orange.border, Palette.Bg) { onYes() }
+        BigButton(no, Palette.Bg, Palette.CardBorder, Palette.Text) { onNo() }
+    } else {
+        BigButton(no, orange.mark, orange.border, Palette.Bg) { onNo() }
+        BigButton(yes, Palette.Bg, Palette.CardBorder, Palette.Danger) { onYes() }
+    }
 }
 
 @Composable
@@ -476,11 +560,11 @@ private fun Title(text: String, icon: ImageVector, ink: Color) {
 }
 
 @Composable
-private fun Stepper(value: String, unit: String, c: Palette.TileColors, onLess: () -> Unit, onMore: () -> Unit) {
+private fun Stepper(value: String, unit: String, c: Palette.TileColors, valueSp: Int = 48, onLess: () -> Unit, onMore: () -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         BigSign("−", c, onLess)
         Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(value, color = Palette.Text, fontSize = 48.sp, fontWeight = FontWeight.Bold, lineHeight = 50.sp)
+            Text(value, color = Palette.Text, fontSize = valueSp.sp, fontWeight = FontWeight.Bold, lineHeight = 50.sp, maxLines = 1, softWrap = false)
             Text(unit, color = Palette.Muted, fontSize = 20.sp)
         }
         BigSign("+", c, onMore)
