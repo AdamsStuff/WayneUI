@@ -100,6 +100,22 @@ jobs:
             echo "::warning::No WAYNE_KEYSTORE_BASE64 secret: this APK is signed with a debug key and can't update an installed copy."
           fi
 
+      # A phone with a dead key in its APK can't be reached again, and a key that can write must not leave GitHub.
+      - name: Check the app's update key
+        if: github.ref == 'refs/heads/main'
+        env:
+          UPDATE_KEY: ${{ secrets.UPDATE_KEY }}
+        run: |
+          ask() { curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $UPDATE_KEY" "https://api.github.com/repos/$RELEASES_REPO/$1" "${@:2}"; }
+          code=$(ask releases)
+          [ "$code" = 200 ] || { echo "::error::UPDATE_KEY can't read $RELEASES_REPO ($code). A phone with this APK could never update itself again."; exit 1; }
+          # Asks to make a branch without naming one: refused (403 or 404) for a read-only key, and creates nothing for any other.
+          code=$(ask git/refs -X POST -d '{}')
+          case "$code" in
+            403|404) echo "The key can read and not write." ;;
+            *) echo "::error::UPDATE_KEY may be able to write to $RELEASES_REPO ($code). Give the app a key with Contents: Read-only."; exit 1 ;;
+          esac
+
       - name: Unit tests
         run: ./gradlew :app:testDebugUnitTest
 
@@ -110,10 +126,6 @@ jobs:
           WAYNE_KEY_PASSWORD: ${{ secrets.WAYNE_KEY_PASSWORD }}
           UPDATE_KEY: ${{ secrets.UPDATE_KEY }}
         run: |
-          if [ -z "$UPDATE_KEY" ] && [ "$GITHUB_REF" = refs/heads/main ]; then
-            echo "::error::No UPDATE_KEY secret: a phone with this APK could never update itself again."
-            exit 1
-          fi
           ./gradlew :app:assembleRelease
           cp app/build/outputs/apk/release/app-release.apk "WayneUI-${GITHUB_RUN_NUMBER}.apk"
 
