@@ -129,7 +129,9 @@ jobs:
           ./gradlew :app:assembleRelease
           cp app/build/outputs/apk/release/app-release.apk "WayneUI-${GITHUB_RUN_NUMBER}.apk"
 
+      # Not while this repo is public: anyone signed in to GitHub could download it, and it holds the update key.
       - uses: actions/upload-artifact@v5
+        if: github.event.repository.private
         with:
           name: WayneUI-apk
           path: WayneUI-*.apk
