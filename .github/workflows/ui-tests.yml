@@ -15,7 +15,9 @@ concurrency:
 jobs:
   emulator:
     name: ${{ matrix.name }}
-    runs-on: ubuntu-latest
+    # Adam's own server once this repo is private; GitHub's machines while it's public, so a stranger's
+    # pull request can't run there.
+    runs-on: ${{ fromJSON(github.event.repository.private && '["self-hosted", "thebrain"]' || '"ubuntu-latest"') }}
     timeout-minutes: 60
     strategy:
       fail-fast: false
@@ -35,10 +37,25 @@ jobs:
           distribution: temurin
           java-version: "17"
 
+      # The self-hosted runner has no Android SDK; GitHub's machines do.
+      - uses: android-actions/setup-android@v3
+        if: runner.environment == 'self-hosted'
+        with:
+          packages: platform-tools
+
       - uses: gradle/actions/setup-gradle@v5
+
+      # The runner is a container: the server has to pass /dev/kvm into it, and it lacks the emulator's libraries.
+      - name: Prepare the self-hosted runner for the emulator
+        if: runner.environment == 'self-hosted'
+        run: |
+          [ -w /dev/kvm ] || { echo "::error::No /dev/kvm in the runner container. Add it under 'devices' in the runner's Docker setup."; exit 1; }
+          sudo apt-get update -q
+          sudo apt-get install -yq libpulse0 libnss3 libgl1 libasound2t64 libx11-xcb1 libxcomposite1 libxcursor1 libxdamage1 libxi6 libxtst6 libxkbfile1
 
       # Hardware acceleration for the emulator.
       - name: Enable KVM
+        if: runner.environment == 'github-hosted'
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules

@@ -26,7 +26,7 @@ import kotlin.concurrent.thread
 
 /*
  * Lets family send Wayne a fix without him doing anything. About once an hour WayneUI looks at the
- * "wayne" release on GitHub, which only changes when family sends a build there (README, "Sending an
+ * "wayne" release in the public WayneUI-releases repo, which only changes when family sends a build there (README, "Sending an
  * update"), and installs it over itself while the phone lies unused.
  *
  * Android allows that without asking when an app updates itself, once "Install unknown apps" is

@@ -19,43 +19,54 @@ on:
 permissions:
   contents: write
 
+# The public repo that holds only the APKs. Phones update from it, so this one can be private.
+env:
+  RELEASES_REPO: AdamsStuff/WayneUI-releases
+
 jobs:
   send:
     name: Send to Wayne's phone
     if: github.event_name == 'workflow_dispatch' && inputs.send_to_wayne && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
+    # Adam's own server once this repo is private; GitHub's machines while it's public, so a stranger's
+    # pull request can't run there.
+    runs-on: ${{ fromJSON(github.event.repository.private && '["self-hosted", "thebrain"]' || '"ubuntu-latest"') }}
     steps:
       # The same file as the "latest" download, so what was tried on another phone is what he gets.
       - name: Send the newest build
         env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
+          OWN_TOKEN: ${{ github.token }}
+          RELEASES_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+          PRIVATE: ${{ github.event.repository.private }}
         run: |
-          gh release download latest -p WayneUI.apk
-          aapt2=$(ls "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -1)
-          version=$("$aapt2" dump badging WayneUI.apk | sed -nE "s/^package:.* versionCode='([0-9]+)'.*/\1/p")
-          [ -n "$version" ] || { echo "::error::Couldn't read the version of the newest build."; exit 1; }
-          if gh release view wayne > /dev/null 2>&1; then
-            sent=$(gh release download wayne -p version.txt -O - 2>/dev/null | cut -d' ' -f1 || true)
-            if [ "${sent:-0}" -ge "$version" ]; then
-              echo "::error::Build $sent was already sent and the newest build is $version. Phones only install a higher number: push the fix to main first."
-              exit 1
-            fi
-          else
-            # A pre-release, so it never becomes the "latest" download.
-            gh release create wayne --target "$GITHUB_SHA" --prerelease --title "Wayne's phone"
+          export GH_TOKEN="$RELEASES_TOKEN"
+          gh release download latest -R "$RELEASES_REPO" -p WayneUI.apk -p version.txt
+          read -r version sum < version.txt
+          echo "$sum  WayneUI.apk" | sha256sum -c - || { echo "::error::The newest build doesn't match its version.txt."; exit 1; }
+          sent=$(gh release download wayne -R "$RELEASES_REPO" -p version.txt -O - 2>/dev/null | cut -d' ' -f1 || true)
+          if [ "${sent:-0}" -ge "$version" ]; then
+            echo "::error::Build $sent was already sent and the newest build is $version. Phones only install a higher number: push the fix to main first."
+            exit 1
           fi
-          echo "$version $(sha256sum WayneUI.apk | cut -d' ' -f1)" > version.txt
-          # version.txt last: phones only look at the APK once it names a newer one.
-          gh release upload wayne WayneUI.apk --clobber
-          gh release upload wayne version.txt --clobber
-          gh release edit wayne --prerelease --title "Wayne's phone (build $version)" \
-            --notes "Sent $(date -u '+%Y-%m-%d %H:%M') UTC. His phone looks here about once an hour and installs it while the screen is off."
+          send_to() {
+            # A pre-release, so it never becomes the "latest" download.
+            gh release view wayne -R "$1" > /dev/null 2>&1 ||
+              gh release create wayne -R "$1" --prerelease --title "Wayne's phone" --notes ""
+            # version.txt last: phones only look at the APK once it names a newer one.
+            gh release upload wayne WayneUI.apk -R "$1" --clobber
+            gh release upload wayne version.txt -R "$1" --clobber
+            gh release edit wayne -R "$1" --prerelease --title "Wayne's phone (build $version)" \
+              --notes "Sent $(date -u '+%Y-%m-%d %H:%M') UTC. His phone looks here about once an hour and installs it while the screen is off."
+          }
+          # Builds up to 223 look in this repo, which works only while it's public.
+          if [ "$PRIVATE" != true ]; then
+            GH_TOKEN="$OWN_TOKEN" send_to "$GITHUB_REPOSITORY"
+          fi
+          send_to "$RELEASES_REPO"
           echo "Sent build $version." | tee -a "$GITHUB_STEP_SUMMARY"
 
   build:
     if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.send_to_wayne) }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(github.event.repository.private && '["self-hosted", "thebrain"]' || '"ubuntu-latest"') }}
     steps:
       - uses: actions/checkout@v5
 
@@ -63,6 +74,12 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
+
+      # The self-hosted runner has no Android SDK; GitHub's machines do.
+      - uses: android-actions/setup-android@v3
+        if: runner.environment == 'self-hosted'
+        with:
+          packages: platform-tools
 
       - uses: gradle/actions/setup-gradle@v5
 
@@ -106,14 +123,16 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: gh release create "$GITHUB_REF_NAME" WayneUI-*.apk --title "$GITHUB_REF_NAME" --generate-notes --latest=false
 
-      # Every main build also replaces the "latest" release, so the newest APK is always at
-      # https://github.com/AdamsStuff/WayneUI/releases/latest/download/WayneUI.apk (no sign-in needed).
+      # Every main build also replaces the "latest" release in the public releases repo, so the newest APK is always at
+      # https://github.com/AdamsStuff/WayneUI-releases/releases/latest/download/WayneUI.apk (no sign-in needed).
       - name: Publish latest
         if: github.ref == 'refs/heads/main'
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
         run: |
+          [ -n "$GH_TOKEN" ] || { echo "::error::No RELEASES_TOKEN secret, so this build can't be published (README, Getting the APK)."; exit 1; }
           cp WayneUI-*.apk WayneUI.apk
-          gh release delete latest --yes --cleanup-tag || true
-          gh release create latest WayneUI.apk --target "$GITHUB_SHA" --latest \
-            --title "Latest build (${GITHUB_RUN_NUMBER})" --notes "Built from ${GITHUB_SHA::7}."
+          echo "$GITHUB_RUN_NUMBER $(sha256sum WayneUI.apk | cut -d' ' -f1)" > version.txt
+          gh release delete latest -R "$RELEASES_REPO" --yes --cleanup-tag || true
+          gh release create latest WayneUI.apk version.txt -R "$RELEASES_REPO" --latest \
+            --title "Latest build (${GITHUB_RUN_NUMBER})" --notes "WayneUI 0.1.${GITHUB_RUN_NUMBER}."

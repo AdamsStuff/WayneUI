@@ -42,9 +42,14 @@ Kotlin + Jetpack Compose, minSdk 31. Built from the plumbing of
 ## Getting the APK
 
 GitHub Actions builds a release APK on every push to `main`. The newest one is always at
-https://github.com/AdamsStuff/WayneUI/releases/latest/download/WayneUI.apk (it's also attached to each
+https://github.com/AdamsStuff/WayneUI-releases/releases/latest/download/WayneUI.apk (it's also attached to each
 run under **Actions → Build APK** as **WayneUI-apk**). Push a tag such as `v1` to also publish it as
-a GitHub Release.
+a GitHub Release here.
+
+[WayneUI-releases](https://github.com/AdamsStuff/WayneUI-releases) is a public repo with only the APKs, so phones can
+download them while this repo is private. It must stay public. Builds publish there with the `RELEASES_TOKEN` secret: a
+fine-grained token for that repo only, with **Contents: Read and write**. When it expires, main builds fail at
+**Publish latest** and sending fails too, until it's replaced; what's on the phones keeps working.
 
 Every APK must be signed with the same key or Android won't install it over the existing copy.
 The key goes in repo secrets (**Settings → Secrets and variables → Actions**):
@@ -55,6 +60,7 @@ The key goes in repo secrets (**Settings → Secrets and variables → Actions**
 | `WAYNE_KEYSTORE_PASSWORD` | the keystore password |
 | `WAYNE_KEY_ALIAS` | `wayne` |
 | `WAYNE_KEY_PASSWORD` | the key password |
+| `RELEASES_TOKEN` | the token for WayneUI-releases (above; not part of signing) |
 
 Keep a copy of the keystore somewhere safe. If it's lost, the next update means uninstalling,
 which wipes Wayne's setup (save it first: Settings, **Save or load setup**).
@@ -65,7 +71,7 @@ WayneUI can update itself, so Wayne never has to download anything. A normal bui
 
 1. Merge the fix to `main` and wait for **Build APK** to finish. Try that build on another phone first.
 2. **Actions → Build APK → Run workflow**, tick **Send to Wayne's phone**, and run it on `main`. This copies the
-   newest APK to the `wayne` release; it doesn't build a new one.
+   newest APK to the `wayne` release in WayneUI-releases; it doesn't build a new one.
 
 His phone looks there about once an hour. It installs the update while the screen is off, never during a call or within
 15 minutes of an alarm or timer, and comes back with its setup, alarms and permissions. An update only goes
