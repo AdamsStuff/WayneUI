@@ -42,9 +42,18 @@ Kotlin + Jetpack Compose, minSdk 31. Built from the plumbing of
 ## Getting the APK
 
 GitHub Actions builds a release APK on every push to `main`. The newest one is always at
-https://github.com/AdamsStuff/WayneUI/releases/latest/download/WayneUI.apk (it's also attached to each
+https://github.com/AdamsStuff/WayneUI-releases/releases/latest/download/WayneUI.apk (it's also attached to each
 run under **Actions → Build APK** as **WayneUI-apk**). Push a tag such as `v1` to also publish it as
-a GitHub Release.
+a GitHub Release here.
+
+[WayneUI-releases](https://github.com/AdamsStuff/WayneUI-releases) is a private repo with only the APKs, so downloading one
+takes a GitHub sign-in with access to it. Two fine-grained tokens, both for that repo only, are repo secrets here:
+
+- `RELEASES_TOKEN` (**Contents: Read and write**): builds publish with it. When it expires, main builds fail at
+  **Publish latest** and sending fails, until it's replaced.
+- `UPDATE_KEY` (**Contents: Read-only**): built into the app, so phones can update. Someone who takes an APK apart could
+  download the APKs with it, nothing else. **Before it expires**, save a new one, run **Build APK**, and send that build.
+  A phone still on an expired key can't update itself: install a newer APK on it by hand.
 
 Every APK must be signed with the same key or Android won't install it over the existing copy.
 The key goes in repo secrets (**Settings → Secrets and variables → Actions**):
@@ -65,7 +74,7 @@ WayneUI can update itself, so Wayne never has to download anything. A normal bui
 
 1. Merge the fix to `main` and wait for **Build APK** to finish. Try that build on another phone first.
 2. **Actions → Build APK → Run workflow**, tick **Send to Wayne's phone**, and run it on `main`. This copies the
-   newest APK to the `wayne` release; it doesn't build a new one.
+   newest APK to the `wayne` release in WayneUI-releases; it doesn't build a new one.
 
 His phone looks there about once an hour. It installs the update while the screen is off, never during a call or within
 15 minutes of an alarm or timer, and comes back with its setup, alarms and permissions. An update only goes

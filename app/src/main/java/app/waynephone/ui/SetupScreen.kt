@@ -671,6 +671,7 @@ fun SetupScreen(
                             Updater.Outcome.INSTALLING -> "Installing. WayneUI closes for a moment and comes back as the new version."
                             Updater.Outcome.UP_TO_DATE -> "Up to date"
                             Updater.Outcome.NOTHING_SENT -> "Nothing has been sent yet"
+                            Updater.Outcome.KEY_EXPIRED -> "The key for updates has expired. Install a newer WayneUI by hand once."
                             Updater.Outcome.OFFLINE -> "Couldn't get the update. Check the internet and try again."
                             else -> Updater.problem(context) ?: "That didn't work. Try again in a few minutes."
                         }

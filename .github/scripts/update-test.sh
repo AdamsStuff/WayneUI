@@ -19,7 +19,7 @@ new=$((old + 1))
 GITHUB_RUN_NUMBER=$new ./gradlew -q :app:assembleDebug
 cp app/build/outputs/apk/debug/app-debug.apk "$SERVE/WayneUI.apk"
 echo "$new $(sha256sum "$SERVE/WayneUI.apk" | cut -d' ' -f1)" > "$SERVE/version.txt"
-python3 -m http.server 8123 --directory "$SERVE" > "$SERVE.log" 2>&1 &
+python3 "$(dirname "$0")/update-server.py" "$SERVE" > "$SERVE.log" 2>&1 &
 server=$!
 trap 'kill $server 2>/dev/null || true' EXIT
 
