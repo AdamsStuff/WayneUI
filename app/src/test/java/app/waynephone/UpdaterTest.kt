@@ -23,6 +23,13 @@ class UpdaterTest {
         listOf("", "154", "154 abc", "<html>Not Found</html>", "99999999999 $sha", "-1 $sha", "154 $sha extra").forEach { assertNull(it, UpdateRules.parse(it)) }
     }
 
+    @Test fun findsTheFilesOfARelease() {
+        val release = """{"id":1,"assets":[{"name":"WayneUI.apk","url":"https://a/1"},{"name":"version.txt","url":"https://a/2"}]}"""
+        assertEquals("https://a/2", UpdateRules.asset(release, "version.txt"))
+        assertEquals("https://a/1", UpdateRules.asset(release, "WayneUI.apk"))
+        listOf("""{"assets":[]}""", "{}", "<html>").forEach { assertNull(it, UpdateRules.asset(it, "version.txt")) }
+    }
+
     @Test fun waitsForThePhoneToBeUnused() {
         assertTrue(quiet())
         assertFalse(quiet(screenOn = true))

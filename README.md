@@ -46,10 +46,14 @@ https://github.com/AdamsStuff/WayneUI-releases/releases/latest/download/WayneUI.
 run under **Actions → Build APK** as **WayneUI-apk**). Push a tag such as `v1` to also publish it as
 a GitHub Release here.
 
-[WayneUI-releases](https://github.com/AdamsStuff/WayneUI-releases) is a public repo with only the APKs, so phones can
-download them while this repo is private. It must stay public. Builds publish there with the `RELEASES_TOKEN` secret: a
-fine-grained token for that repo only, with **Contents: Read and write**. When it expires, main builds fail at
-**Publish latest** and sending fails too, until it's replaced; what's on the phones keeps working.
+[WayneUI-releases](https://github.com/AdamsStuff/WayneUI-releases) is a private repo with only the APKs, so downloading one
+takes a GitHub sign-in with access to it. Two fine-grained tokens, both for that repo only, are repo secrets here:
+
+- `RELEASES_TOKEN` (**Contents: Read and write**): builds publish with it. When it expires, main builds fail at
+  **Publish latest** and sending fails, until it's replaced.
+- `UPDATE_KEY` (**Contents: Read-only**): built into the app, so phones can update. Someone who takes an APK apart could
+  download the APKs with it, nothing else. **Before it expires**, save a new one, run **Build APK**, and send that build.
+  A phone still on an expired key can't update itself: install a newer APK on it by hand.
 
 Every APK must be signed with the same key or Android won't install it over the existing copy.
 The key goes in repo secrets (**Settings → Secrets and variables → Actions**):
@@ -60,7 +64,6 @@ The key goes in repo secrets (**Settings → Secrets and variables → Actions**
 | `WAYNE_KEYSTORE_PASSWORD` | the keystore password |
 | `WAYNE_KEY_ALIAS` | `wayne` |
 | `WAYNE_KEY_PASSWORD` | the key password |
-| `RELEASES_TOKEN` | the token for WayneUI-releases (above; not part of signing) |
 
 Keep a copy of the keystore somewhere safe. If it's lost, the next update means uninstalling,
 which wipes Wayne's setup (save it first: Settings, **Save or load setup**).

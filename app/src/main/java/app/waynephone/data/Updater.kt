@@ -18,6 +18,7 @@ import android.os.PowerManager
 import android.provider.Settings
 import app.waynephone.BuildConfig
 import app.waynephone.MainActivity
+import org.json.JSONObject
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
@@ -26,12 +27,15 @@ import kotlin.concurrent.thread
 
 /*
  * Lets family send Wayne a fix without him doing anything. About once an hour WayneUI looks at the
- * "wayne" release in the public WayneUI-releases repo, which only changes when family sends a build there (README, "Sending an
+ * "wayne" release in the private WayneUI-releases repo, which only changes when family sends a build there (README, "Sending an
  * update"), and installs it over itself while the phone lies unused.
  *
  * Android allows that without asking when an app updates itself, once "Install unknown apps" is
  * allowed for WayneUI. That permission is the on switch: without it nothing is looked up. Android
  * also refuses an APK signed with any other key.
+ *
+ * That repo is private, so the app carries a GitHub token (UPDATE_KEY) that can only read that repo. When it
+ * expires, updates stop until a build with a new one is installed.
  */
 
 /** The build waiting on GitHub: its version code, and the APK's SHA-256. */
@@ -50,6 +54,12 @@ object UpdateRules {
         return Offer(m.groupValues[1].toInt(), m.groupValues[2])
     }
 
+    /** The address to download [name] from, out of GitHub's description of the release. */
+    fun asset(release: String, name: String): String? = runCatching {
+        val all = JSONObject(release).getJSONArray("assets")
+        (0 until all.length()).map { all.getJSONObject(it) }.firstOrNull { it.getString("name") == name }?.getString("url")
+    }.getOrNull()
+
     /**
      * Whether nobody would notice WayneUI restarting now. A call can have the screen off (held to the ear),
      * so [audioMode] counts too. [nextAlarm] is the phone's next alarm-clock alarm: WayneUI's alarms, snoozes
@@ -66,8 +76,10 @@ object Updater {
     /** Family tapped Check now, so Android may ask them something. */
     const val EXTRA_BY_HAND = "byHand"
     private const val HOUR = 60 * 60_000L
+    /** Asks GitHub for a file itself, not its description. */
+    private const val FILE = "application/octet-stream"
 
-    enum class Outcome { OFF, OFFLINE, NOTHING_SENT, UP_TO_DATE, NOT_NOW, GAVE_UP, FAILED, INSTALLING }
+    enum class Outcome { OFF, OFFLINE, KEY_EXPIRED, NOTHING_SENT, UP_TO_DATE, NOT_NOW, GAVE_UP, FAILED, INSTALLING }
 
     fun allowed(c: Context): Boolean = c.packageManager.canRequestPackageInstalls()
 
@@ -97,15 +109,20 @@ object Updater {
     /** Looks for a sent build and installs it. Off the main thread. */
     fun run(c: Context, byHand: Boolean): Outcome {
         if (!allowed(c)) return Outcome.OFF
-        val offer = try {
-            val conn = open("version.txt")
-            try {
-                if (conn.responseCode == 404) return Outcome.NOTHING_SENT
-                if (conn.responseCode != 200) return Outcome.OFFLINE
-                UpdateRules.parse(conn.inputStream.bufferedReader().use { it.readText() }) ?: return Outcome.FAILED
-            } finally {
-                conn.disconnect()
+        val release: String
+        val offer: Offer
+        try {
+            val (code, json) = text(BuildConfig.UPDATE_URL, "application/vnd.github+json")
+            release = when (code) {
+                200 -> json
+                401 -> return Outcome.KEY_EXPIRED
+                404 -> return Outcome.NOTHING_SENT
+                else -> return Outcome.OFFLINE
             }
+            // Missing for a moment while a build is being sent.
+            val (fileCode, version) = text(UpdateRules.asset(release, "version.txt") ?: return Outcome.NOTHING_SENT, FILE)
+            if (fileCode != 200) return Outcome.OFFLINE
+            offer = UpdateRules.parse(version) ?: return Outcome.FAILED
         } catch (_: java.io.IOException) {
             return Outcome.OFFLINE
         }
@@ -118,7 +135,7 @@ object Updater {
         // Downloaded ahead, and kept, so the install itself takes only a moment once the phone is unused.
         if (!apk.exists() || sha256(apk) != offer.sha256) {
             try {
-                val conn = open("WayneUI.apk")
+                val conn = open(UpdateRules.asset(release, "WayneUI.apk") ?: return Outcome.OFFLINE, FILE)
                 try {
                     if (conn.responseCode != 200) return Outcome.OFFLINE
                     conn.inputStream.use { i -> apk.outputStream().use { i.copyTo(it) } }
@@ -212,12 +229,39 @@ object Updater {
     fun problem(c: Context): String? =
         lines(c)?.takeIf { (it[0].toIntOrNull() ?: 0) > BuildConfig.VERSION_CODE }?.let { "Version 0.1.${it[0]} didn't install: ${it[2]}" }
 
-    private fun open(file: String): HttpURLConnection =
-        (URL(BuildConfig.UPDATE_URL + file).openConnection() as HttpURLConnection).apply {
-            connectTimeout = 15_000
-            readTimeout = 30_000
-            useCaches = false
+    /** The answer's code, and its text when that's 200. */
+    private fun text(address: String, accept: String): Pair<Int, String> {
+        val conn = open(address, accept)
+        try {
+            val code = conn.responseCode
+            return code to if (code == 200) conn.inputStream.bufferedReader().use { it.readText() } else ""
+        } finally {
+            conn.disconnect()
         }
+    }
+
+    /** GitHub hands a private file over from another address, which must not get the key (and refuses it). */
+    private fun open(address: String, accept: String): HttpURLConnection {
+        val first = URL(address)
+        var url = first
+        repeat(4) {
+            val conn = (url.openConnection() as HttpURLConnection).apply {
+                connectTimeout = 15_000
+                readTimeout = 30_000
+                useCaches = false
+                instanceFollowRedirects = false
+                setRequestProperty("Accept", accept)
+                if (url.authority == first.authority && BuildConfig.UPDATE_KEY.isNotEmpty()) {
+                    setRequestProperty("Authorization", "Bearer ${BuildConfig.UPDATE_KEY}")
+                }
+            }
+            if (conn.responseCode !in setOf(301, 302, 307, 308)) return conn
+            val next = conn.getHeaderField("Location")
+            conn.disconnect()
+            url = URL(url, next ?: throw java.io.IOException("Redirect to nowhere"))
+        }
+        throw java.io.IOException("Too many redirects")
+    }
 
     private fun sha256(f: File): String {
         val md = MessageDigest.getInstance("SHA-256")

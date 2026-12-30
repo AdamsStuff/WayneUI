@@ -19,7 +19,7 @@ on:
 permissions:
   contents: write
 
-# The public repo that holds only the APKs. Phones update from it, so this one can be private.
+# The private repo that holds only the APKs. Phones update from it with a key that can read nothing else.
 env:
   RELEASES_REPO: AdamsStuff/WayneUI-releases
 
@@ -108,7 +108,12 @@ jobs:
           WAYNE_KEYSTORE_PASSWORD: ${{ secrets.WAYNE_KEYSTORE_PASSWORD }}
           WAYNE_KEY_ALIAS: ${{ secrets.WAYNE_KEY_ALIAS }}
           WAYNE_KEY_PASSWORD: ${{ secrets.WAYNE_KEY_PASSWORD }}
+          UPDATE_KEY: ${{ secrets.UPDATE_KEY }}
         run: |
+          if [ -z "$UPDATE_KEY" ] && [ "$GITHUB_REF" = refs/heads/main ]; then
+            echo "::error::No UPDATE_KEY secret: a phone with this APK could never update itself again."
+            exit 1
+          fi
           ./gradlew :app:assembleRelease
           cp app/build/outputs/apk/release/app-release.apk "WayneUI-${GITHUB_RUN_NUMBER}.apk"
 
@@ -123,8 +128,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: gh release create "$GITHUB_REF_NAME" WayneUI-*.apk --title "$GITHUB_REF_NAME" --generate-notes --latest=false
 
-      # Every main build also replaces the "latest" release in the public releases repo, so the newest APK is always at
-      # https://github.com/AdamsStuff/WayneUI-releases/releases/latest/download/WayneUI.apk (no sign-in needed).
+      # Every main build also replaces the "latest" release in the releases repo, so the newest APK is always at
+      # https://github.com/AdamsStuff/WayneUI-releases/releases/latest/download/WayneUI.apk (signed in to GitHub).
       - name: Publish latest
         if: github.ref == 'refs/heads/main'
         env:
