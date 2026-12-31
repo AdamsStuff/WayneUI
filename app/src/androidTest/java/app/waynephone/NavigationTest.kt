@@ -379,12 +379,6 @@ class NavigationTest : WayneTest() {
         tap("Alarms on")
         see("Turn alarms off?")
         tap("Keep them on")
-        // Or on to the alarms page, with nothing turned off.
-        tap("Alarms on")
-        tap("Change alarm schedule")
-        see("Add alarm")
-        assertTrue(store.alarms(ctx).any { it.on })
-        pressBack()
         tap("Alarms on")
         tap("Turn off")
         see("Alarms off")

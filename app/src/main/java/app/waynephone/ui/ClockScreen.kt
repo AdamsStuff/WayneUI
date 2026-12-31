@@ -409,10 +409,10 @@ private fun ColumnScope.RepeatPage(alarm: WayneAlarm, orange: Palette.TileColors
 
 /**
  * Tapping the alarm bar on home: all alarms off or back on, saying which. Off is the careful one, so there
- * the big bright button keeps them on, and [onChange] opens the alarms page for a different time instead.
+ * the big bright button keeps them on.
  */
 @Composable
-fun AlarmSwitchScreen(turnOn: Boolean, onChange: () -> Unit, onDone: () -> Unit) {
+fun AlarmSwitchScreen(turnOn: Boolean, onDone: () -> Unit) {
     val context = LocalContext.current
     val orange = Palette.tile(TileColor.ORANGE)
     val list = remember(turnOn) {
@@ -431,7 +431,7 @@ fun AlarmSwitchScreen(turnOn: Boolean, onChange: () -> Unit, onDone: () -> Unit)
             onYes = { AlarmStore.allOn(context); onDone() }, onNo = onDone, brightYes = true,
         ) else Confirm(
             "Turn alarms off?", "These won't ring until you turn them on again:\n\n$list", yes = "Turn off", no = "Keep them on", orange,
-            onYes = { AlarmStore.allOff(context); onDone() }, onNo = onDone, other = "Change alarm schedule", onOther = onChange,
+            onYes = { AlarmStore.allOff(context); onDone() }, onNo = onDone,
         )
     }
 }
@@ -472,7 +472,6 @@ private fun nameOrThis(a: WayneAlarm) = if (a.named) a.name else "this alarm"
 private fun ColumnScope.Confirm(
     question: String, detail: String, yes: String, no: String, orange: Palette.TileColors,
     onYes: () -> Unit, onNo: () -> Unit, brightYes: Boolean = false,
-    other: String? = null, onOther: () -> Unit = {},
 ) {
     Spacer(Modifier.weight(1f))
     Text(question, color = Palette.Text, fontSize = 34.sp, fontWeight = FontWeight.Bold, lineHeight = 40.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
@@ -484,7 +483,6 @@ private fun ColumnScope.Confirm(
         BigButton(no, Palette.Bg, Palette.CardBorder, Palette.Text) { onNo() }
     } else {
         BigButton(no, orange.mark, orange.border, Palette.Bg) { onNo() }
-        if (other != null) BigButton(other, Palette.Card, Palette.CardBorder, Palette.Text) { onOther() }
         BigButton(yes, Palette.Bg, Palette.CardBorder, Palette.Danger) { onYes() }
     }
 }
