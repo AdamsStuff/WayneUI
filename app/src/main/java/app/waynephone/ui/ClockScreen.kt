@@ -409,10 +409,10 @@ private fun ColumnScope.RepeatPage(alarm: WayneAlarm, orange: Palette.TileColors
 
 /**
  * Tapping the alarm bar on home: all alarms off or back on, saying which. Off is the careful one, so there
- * the big bright button keeps them on.
+ * the big bright button keeps them on, and a small one at the top goes to the alarms page instead.
  */
 @Composable
-fun AlarmSwitchScreen(turnOn: Boolean, onDone: () -> Unit) {
+fun AlarmSwitchScreen(turnOn: Boolean, onEdit: () -> Unit, onDone: () -> Unit) {
     val context = LocalContext.current
     val orange = Palette.tile(TileColor.ORANGE)
     val list = remember(turnOn) {
@@ -426,6 +426,7 @@ fun AlarmSwitchScreen(turnOn: Boolean, onDone: () -> Unit) {
         Modifier.fillMaxSize().background(Palette.Ground).systemBarsPadding().padding(horizontal = 18.dp, vertical = 18.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
+        if (!turnOn) SmallButton("Edit Alarms", orange, Modifier.align(Alignment.End), onEdit)
         if (turnOn) Confirm(
             "Turn alarms on?", list, yes = "Turn on", no = "Keep them off", orange,
             onYes = { AlarmStore.allOn(context); onDone() }, onNo = onDone, brightYes = true,
@@ -433,6 +434,17 @@ fun AlarmSwitchScreen(turnOn: Boolean, onDone: () -> Unit) {
             "Turn alarms off?", "These won't ring until you turn them on again:\n\n$list", yes = "Turn off", no = "Keep them on", orange,
             onYes = { AlarmStore.allOff(context); onDone() }, onNo = onDone,
         )
+    }
+}
+
+/** Small on purpose (Adam), so it stays out of the way of the page's own question. */
+@Composable
+private fun SmallButton(text: String, orange: Palette.TileColors, modifier: Modifier, onTap: () -> Unit) {
+    Box(
+        modifier.height(56.dp).bigTap(RoundedCornerShape(16.dp), Palette.Card, border = Palette.CardBorder) { onTap() }.padding(horizontal = 18.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(text, color = orange.mark, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1)
     }
 }
 
