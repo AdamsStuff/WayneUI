@@ -568,7 +568,7 @@ private fun Root(homePresses: Int) {
                     ClockScreen(now, onHome = { screen = Screen.Home })
                 }
                 is Screen.AlarmSwitch -> CompositionLocalProvider(LocalDensity provides wayneDensity) {
-                    app.waynephone.ui.AlarmSwitchScreen(s.turnOn, onDone = { screen = Screen.Home })
+                    app.waynephone.ui.AlarmSwitchScreen(s.turnOn, onEdit = { screen = Screen.Clock }, onDone = { screen = Screen.Home })
                 }
                 Screen.Help -> CompositionLocalProvider(LocalDensity provides wayneDensity) {
                     HelpScreen()
